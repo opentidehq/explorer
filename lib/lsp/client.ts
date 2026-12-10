@@ -50,6 +50,8 @@ interface OpenDocument {
   /** The text the server has; null when an analysis failed, so the next one sends it again. */
   text: string | null;
   analysis: Promise<Analysis>;
+  /** Opened by a pass over many documents (the corpus check), which closes it after. */
+  transient: boolean;
 }
 
 export class LspClient {
@@ -118,10 +120,19 @@ export class LspClient {
 
   /**
    * Open `uri` with `text` (or change it to `text`) and return its tokens and diagnostics.
-   * The same text is answered from the cache.
+   * The same text is answered from the cache. A `transient` document is one a pass over many
+   * documents opens and `release`s once read; any other call on it makes it the reader's.
    */
-  analyse(uri: string, languageId: string, text: string): Promise<Analysis> {
+  analyse(
+    uri: string,
+    languageId: string,
+    text: string,
+    options: { transient?: boolean } = {},
+  ): Promise<Analysis> {
     const open = this.documents.get(uri);
+    const transient =
+      (open ? open.transient : true) && Boolean(options.transient);
+    if (open) open.transient = transient;
     if (open && open.text === text) return open.analysis;
     const version = (open?.version ?? 0) + 1;
     const analysis = this.ready.then(async (legend) => {
@@ -143,12 +154,17 @@ export class LspClient {
         diagnostics: this.diagnostics.get(uri) ?? [],
       };
     });
-    this.documents.set(uri, { version, text, analysis });
+    this.documents.set(uri, { version, text, analysis, transient });
     // A failed analysis is not cached: the next call tries again.
     // The server keeps the document open: the next call sends its text as a change.
     analysis.catch(() => {
       if (this.documents.get(uri)?.analysis === analysis) {
-        this.documents.set(uri, { version, text: null, analysis });
+        this.documents.set(uri, {
+          version,
+          text: null,
+          analysis,
+          transient: this.documents.get(uri)?.transient ?? transient,
+        });
       }
     });
     return analysis;
@@ -162,6 +178,11 @@ export class LspClient {
       position,
     });
     return hoverMarkdown(result);
+  }
+
+  /** Close `uri` if only a transient pass has used it; a document the reader opened stays. */
+  release(uri: string): void {
+    if (this.documents.get(uri)?.transient) this.close(uri);
   }
 
   /** Close a document, so the server forgets it. */

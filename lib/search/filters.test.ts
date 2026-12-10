@@ -4,6 +4,8 @@ import {
   hasClause,
   parseFilterTokens,
   toggleClause,
+  uuidClauses,
+  withUuids,
   withoutFreeText,
   withReach,
 } from "@/lib/search/filters";
@@ -230,5 +232,26 @@ describe("withoutFreeText", () => {
     );
     expect(withoutFreeText("type:rule OR y")).toBe("type:rule");
     expect(withoutFreeText("type:rules x")).toBe("");
+  });
+});
+
+describe("uuid sets", () => {
+  it("replaces the search's uuid clauses and keeps the rest", () => {
+    expect(withUuids("type:rule uuid:old powershell", ["a", "b"])).toBe(
+      "type:rule powershell uuid:a uuid:b",
+    );
+    expect(withUuids("type:rule uuid:a uuid:b", [])).toBe("type:rule");
+    expect(uuidClauses("type:rule uuid:a uuid:b")).toEqual(["a", "b"]);
+  });
+
+  it("replaces a search with OR, which the set would narrow only in part", () => {
+    expect(withUuids("type:rule OR type:signal", ["a"])).toBe("uuid:a");
+  });
+
+  it("narrows to the set: same-field values are alternatives", () => {
+    expect(parseFilterTokens(withUuids("", ["a", "b"])).uuids).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });

@@ -177,6 +177,26 @@ describe("LspClient", () => {
     ).toHaveLength(1);
   });
 
+  it("releases a transient document, unless the reader opened it too", async () => {
+    const server = fakeServer();
+    const client = new LspClient(server.port);
+    const a = "file:///a.yaml";
+    const b = "file:///b.yaml";
+    await client.analyse(a, "opentide-yaml", "x", { transient: true });
+    // The reader opens `b` first, then the check reads it; and opens `a` mid-check.
+    await client.analyse(b, "opentide-yaml", "y");
+    await client.analyse(b, "opentide-yaml", "y", { transient: true });
+    await client.analyse(a, "opentide-yaml", "x");
+    client.release(a);
+    client.release(b);
+    expect([...server.open().keys()].toSorted()).toEqual([a, b]);
+
+    const c = "file:///c.yaml";
+    await client.analyse(c, "opentide-yaml", "z", { transient: true });
+    client.release(c);
+    expect(server.open().has(c)).toBe(false);
+  });
+
   it("acknowledges the server's own requests", async () => {
     const server = fakeServer();
     const client = new LspClient(server.port);

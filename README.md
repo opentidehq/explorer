@@ -273,7 +273,10 @@ the sha256 pinned in the script (`LSP_PIN`, from the release's `SHA256SUMS`). `p
 `opentide-explorer build` in a checkout run it; the npm package ships `public/lsp/`, so
 `npx @opentide/explorer build` works offline. `public/lsp-worker.js` loads it in a module worker
 when an object with code is opened; the regex highlighter paints first and the server's answer
-replaces it.
+replaces it. The rail's checks section runs every object through it in small batches (closing each
+document once its findings are in) and keeps the result in `localStorage` for the bundle's
+`generatedAt`; findings are shown by field, since the server reads the explorer's own YAML, not the
+corpus file.
 
 | Variable                | Effect                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------ |

@@ -7,6 +7,7 @@ import {
   useExplorer,
   useExplorerActions,
 } from "@/components/explorer/explorer-state";
+import { CorpusChecks } from "@/components/explorer/corpus-checks";
 import { SearchBox } from "@/components/explorer/search-box";
 import {
   Tooltip,
@@ -309,6 +310,8 @@ export function Rail({
             </div>
           </section>
         ) : null}
+
+        <CorpusChecks n={6} />
       </div>
 
       <footer className="shrink-0 border-t border-line px-4 py-3">
