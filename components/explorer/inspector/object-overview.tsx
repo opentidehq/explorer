@@ -8,6 +8,9 @@ import {
 } from "@/components/explorer/explorer-state";
 import { VocabChip } from "@/components/explorer/inspector/vocab-chip";
 import { CodePanel } from "@/components/code/code-panel";
+import { useQueryAnalysis } from "@/components/code/use-query-analysis";
+import { exampleLanguage, exampleUri } from "@/lib/lsp/languages";
+import type { Position } from "@/lib/lsp/protocol";
 import {
   useObjectAnalysis,
   type ObjectAnalysis,
@@ -292,7 +295,47 @@ function Integrations({
   );
 }
 
-function Examples({ examples }: { examples: unknown }) {
+/**
+ * An example query. In a language the language server knows, it is opened on its own: the
+ * server colours it and answers hovers, but its findings stay out (examples can be fragments).
+ */
+function ExamplePanel({
+  uuid,
+  index,
+  query,
+  language,
+  aside,
+}: {
+  uuid: string;
+  index: number;
+  query: string;
+  language: string;
+  aside: ReactNode;
+}) {
+  const languageId = exampleLanguage(language);
+  const uri = exampleUri(uuid, index, languageId ?? "txt");
+  const { lsp, analysis } = useQueryAnalysis(uri, languageId, query);
+  const panel = useMemo(
+    () =>
+      analysis
+        ? { ...analysis, toDocument: (position: Position) => position }
+        : null,
+    [analysis],
+  );
+  return (
+    <CodePanel
+      code={query}
+      language="query"
+      caption={language}
+      maxHeight="18rem"
+      analysis={panel}
+      hover={lsp && panel ? (position) => lsp.hover(uri, position) : null}
+      aside={aside}
+    />
+  );
+}
+
+function Examples({ uuid, examples }: { uuid: string; examples: unknown }) {
   if (!Array.isArray(examples) || !examples.length) return null;
   return (
     <Section label="examples" aside={String(examples.length)}>
@@ -318,11 +361,11 @@ function Examples({ examples }: { examples: unknown }) {
             <div key={`${language}-${index}`} className="space-y-2">
               {description ? <Markdown>{description}</Markdown> : null}
               {query ? (
-                <CodePanel
-                  code={query.trim()}
-                  language="query"
-                  caption={language}
-                  maxHeight="18rem"
+                <ExamplePanel
+                  uuid={uuid}
+                  index={index}
+                  query={query.trim()}
+                  language={language}
                   aside={
                     link ? (
                       <a
@@ -518,7 +561,7 @@ export function ObjectOverview({
         <Integrations summary={summary} body={body} />
       ) : null}
       {summary.type === "signal" ? (
-        <Examples examples={body["examples"]} />
+        <Examples uuid={summary.uuid} examples={body["examples"]} />
       ) : null}
 
       {groups.prose.map((entry) => (

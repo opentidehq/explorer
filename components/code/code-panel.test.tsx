@@ -179,6 +179,76 @@ describe("CodePanel", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  it("lets the keyboard reach every card through one tab stop", async () => {
+    const hover = vi.fn<(position: Position) => Promise<string | null>>(
+      async (position) => `doc ${position.line}:${position.character}`,
+    );
+    const { container } = render(
+      <CodePanel
+        code={CODE}
+        language="query"
+        caption="kql"
+        analysis={analysis}
+        hover={hover}
+      />,
+    );
+    const stops = [...container.querySelectorAll<HTMLElement>("[data-stop]")];
+    // SecurityEvent, |, wherex, ==
+    expect(stops.map((stop) => stop.textContent)).toEqual([
+      "SecurityEvent",
+      "|",
+      "wherex",
+      "==",
+    ]);
+    expect(stops.map((stop) => stop.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(stops.every((stop) => stop.getAttribute("role") === "button")).toBe(
+      true,
+    );
+
+    await act(async () => {
+      stops[0]!.focus();
+    });
+    const card = await screen.findByRole("tooltip");
+    expect(card.textContent).toContain("doc 50:6");
+    expect(stops[0]!.getAttribute("aria-describedby")).toBe(card.id);
+
+    // Down goes to the next line's nearest stop; Right and End move along.
+    fireEvent.keyDown(stops[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(stops[1]);
+    fireEvent.keyDown(stops[1]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(stops[2]);
+    expect(stops[2]!.tabIndex).toBe(0);
+    expect(stops[0]!.tabIndex).toBe(-1);
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "unknown tabular operator",
+    );
+    fireEvent.keyDown(stops[2]!, { key: "End" });
+    expect(document.activeElement).toBe(stops[3]);
+    fireEvent.keyDown(stops[3]!, { key: "Home" });
+    expect(document.activeElement).toBe(stops[0]);
+    fireEvent.keyDown(stops[0]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(stops[0]);
+
+    // Escape closes the card; Enter opens it again.
+    await screen.findByRole("tooltip");
+    fireEvent.keyDown(stops[0]!, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await act(async () => {
+      fireEvent.keyDown(stops[0]!, { key: "Enter" });
+    });
+    expect((await screen.findByRole("tooltip")).textContent).toContain(
+      "doc 50:6",
+    );
+  });
+
+  it("has no stops without an analysis", () => {
+    const { container } = render(
+      <CodePanel code={CODE} language="query" caption="kql" />,
+    );
+    expect(container.querySelector("[data-stop]")).toBeNull();
+    expect(container.querySelector("[tabindex]")).toBeNull();
+  });
+
   it("flashes a revealed line", () => {
     const { container } = render(
       <CodePanel

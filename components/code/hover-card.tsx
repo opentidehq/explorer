@@ -21,10 +21,12 @@ export interface HoverState {
 
 /** What the language server knows about a token, and the findings on it. */
 export function HoverCard({
+  id,
   state,
   onPointerEnter,
   onPointerLeave,
 }: {
+  id?: string;
   state: HoverState;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
@@ -57,6 +59,7 @@ export function HoverCard({
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={ref}
+      id={id}
       role="tooltip"
       data-lsp-card=""
       onMouseEnter={onPointerEnter}
