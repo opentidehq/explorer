@@ -58,6 +58,7 @@ export function HoverCard({
     <div
       ref={ref}
       role="tooltip"
+      data-lsp-card=""
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
       className="tide-scroll fixed z-50 max-h-[22rem] w-[min(28rem,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-line bg-panel p-3 text-[12.5px] text-ink shadow-lg"

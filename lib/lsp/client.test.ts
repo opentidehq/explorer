@@ -232,26 +232,64 @@ describe("LspClient", () => {
     expect(server.received.length).toBe(sent);
   });
 
-  it("times out a request the worker never answers", async () => {
+  it("waits as long as the module takes to load, but times out a request after it", async () => {
     vi.useFakeTimers();
-    const server = fakeServer({ silent: ["initialize"] });
+    const server = fakeServer({ silent: ["initialize", "textDocument/hover"] });
     const client = new LspClient(server.port, { timeoutMs: 50 });
-    const ready = client.ready.catch((error: unknown) => error);
+    let settled = false;
+    void client.ready.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBe(false);
+    // The module loaded: the server answers initialize.
+    server.port.emit({ jsonrpc: "2.0", id: 1, result: { capabilities: {} } });
+    expect(await client.ready).toEqual([]);
+    const hover = client
+      .hover("file:///a.yaml", { line: 0, character: 0 })
+      .catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(60);
-    expect(await ready).toEqual(new Error("initialize timed out"));
+    expect(await hover).toEqual(new Error("textDocument/hover timed out"));
   });
 
-  it("does not cache a failed analysis", async () => {
+  it("sends the text again as a change after a failed analysis", async () => {
     const server = fakeServer({ silent: ["textDocument/semanticTokens/full"] });
     const client = new LspClient(server.port, { timeoutMs: 20 });
     await expect(
       client.analyse("file:///a.yaml", "opentide-yaml", "x"),
     ).rejects.toThrow("timed out");
-    const again = client.analyse("file:///a.yaml", "opentide-yaml", "x");
-    await expect(again).rejects.toThrow("timed out");
+    await expect(
+      client.analyse("file:///a.yaml", "opentide-yaml", "x"),
+    ).rejects.toThrow("timed out");
     expect(
-      methods(server.received).filter((m) => m === "textDocument/didOpen"),
-    ).toHaveLength(2);
+      server.received
+        .filter((m) => m.method?.startsWith("textDocument/did"))
+        .map((m) => [
+          m.method,
+          (m.params!["textDocument"] as { version: number }).version,
+        ]),
+    ).toEqual([
+      ["textDocument/didOpen", 1],
+      ["textDocument/didChange", 2],
+    ]);
+  });
+
+  it("answers workspace/configuration with one value per item", async () => {
+    const server = fakeServer();
+    const client = new LspClient(server.port);
+    await client.ready;
+    server.port.emit({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "workspace/configuration",
+      params: { items: [{ section: "a" }, { section: "b" }] },
+    });
+    expect(server.received.at(-1)).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      result: [null, null],
+    });
   });
 
   it("stops the worker on dispose", async () => {

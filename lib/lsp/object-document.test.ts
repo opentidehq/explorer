@@ -162,6 +162,44 @@ describe("projectAnalysis", () => {
     ]);
   });
 
+  it("leaves out a finding on the key of a plain value on the same line", () => {
+    const plain = objectYaml(rule("SecurityEvent | take 1"), false);
+    const at = mapValueLines(
+      plain,
+      ["configurations", "sentinel", "query"],
+      "SecurityEvent | take 1",
+    )!;
+    const { line, character } = at.lines[0]!;
+    const panel = projectAnalysis(
+      {
+        tokens: [],
+        diagnostics: [
+          {
+            message: "on the key",
+            range: {
+              start: { line, character: 4 },
+              end: { line, character: character - 2 },
+            },
+          },
+          {
+            message: "on the value",
+            range: {
+              start: { line, character },
+              end: { line, character: character + 13 },
+            },
+          },
+        ],
+      },
+      at,
+    );
+    expect(panel.diagnostics.map((d) => [d.message, d.range])).toEqual([
+      [
+        "on the value",
+        { start: { line: 0, character: 0 }, end: { line: 0, character: 13 } },
+      ],
+    ]);
+  });
+
   it("maps panel positions back to the document", () => {
     const panel = projectAnalysis(analysis, map);
     expect(panel.toDocument({ line: 1, character: 3 })).toEqual({

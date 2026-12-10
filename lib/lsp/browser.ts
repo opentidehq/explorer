@@ -14,6 +14,8 @@ import {
 } from "./client";
 
 let client: Promise<LspClient | null> | null = null;
+/** This build has no language server: never ask again. */
+let missing = false;
 
 /** The workspace the server indexes: every object the bundle summarises, by its metadata. */
 export function workspaceObjects(
@@ -34,14 +36,19 @@ export function workspaceObjects(
 async function start(
   summaries: Iterable<BundleObjectSummary>,
 ): Promise<LspClient | null> {
-  if (typeof window === "undefined" || typeof Worker === "undefined")
+  if (typeof window === "undefined" || typeof Worker === "undefined") {
+    missing = true;
     return null;
+  }
   const base = basePath();
   try {
     const manifest = await fetch(`${base}/lsp/manifest.json`, {
       cache: "no-cache",
     });
-    if (!manifest.ok) return null;
+    if (!manifest.ok) {
+      missing = true;
+      return null;
+    }
   } catch {
     return null;
   }
@@ -69,17 +76,28 @@ async function start(
 
 /**
  * The language server, or null when this build has none or it failed to start. Every call
- * shares the first one's server; `summaries` are read once.
+ * shares one server. A start that failed, and a server that failed since (a panic in the
+ * worker), are not kept: the next call starts a new one.
  */
 export function languageServer(
   summaries: Iterable<BundleObjectSummary>,
 ): Promise<LspClient | null> {
-  client ??= start(summaries);
-  return client;
+  const objects = [...summaries];
+  const fresh = () => {
+    const started = start(objects).then((lsp) => {
+      if (!lsp && client === started && !missing) client = null;
+      return lsp;
+    });
+    client = started;
+    return started;
+  };
+  if (!client) return fresh();
+  return client.then((lsp) => (lsp?.failed ? fresh() : lsp));
 }
 
 /** Forget the server (tests). */
 export function resetLanguageServer(): void {
   void client?.then((lsp) => lsp?.dispose());
   client = null;
+  missing = false;
 }

@@ -42,12 +42,13 @@ export const WORKER_ERROR = "opentide/workerError";
 interface Pending {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface OpenDocument {
   version: number;
-  text: string;
+  /** The text the server has; null when an analysis failed, so the next one sends it again. */
+  text: string | null;
   analysis: Promise<Analysis>;
 }
 
@@ -68,27 +69,33 @@ export class LspClient {
     this.port = port;
     this.timeoutMs = options.timeoutMs ?? 30_000;
     port.onmessage = (event) => this.receive(event.data);
-    this.ready = this.request("initialize", {
-      processId: null,
-      rootUri: null,
-      clientInfo: { name: "opentide-explorer" },
-      capabilities: {
-        general: { positionEncodings: ["utf-16"] },
-        textDocument: {
-          hover: { contentFormat: ["markdown", "plaintext"] },
-          publishDiagnostics: {},
-          semanticTokens: {
-            requests: { full: true },
-            tokenTypes: [],
-            tokenModifiers: [],
-            formats: ["relative"],
+    // The worker downloads and compiles the module before it answers: a slow connection
+    // takes as long as it takes, so `initialize` has no timeout.
+    this.ready = this.request(
+      "initialize",
+      {
+        processId: null,
+        rootUri: null,
+        clientInfo: { name: "opentide-explorer" },
+        capabilities: {
+          general: { positionEncodings: ["utf-16"] },
+          textDocument: {
+            hover: { contentFormat: ["markdown", "plaintext"] },
+            publishDiagnostics: {},
+            semanticTokens: {
+              requests: { full: true },
+              tokenTypes: [],
+              tokenModifiers: [],
+              formats: ["relative"],
+            },
           },
         },
+        initializationOptions: {
+          workspace: { objects: options.objects ?? [] },
+        },
       },
-      initializationOptions: {
-        workspace: { objects: options.objects ?? [] },
-      },
-    }).then((result) => {
+      null,
+    ).then((result) => {
       const capabilities = (
         result as { capabilities?: Record<string, unknown> }
       )?.capabilities;
@@ -138,9 +145,11 @@ export class LspClient {
     });
     this.documents.set(uri, { version, text, analysis });
     // A failed analysis is not cached: the next call tries again.
+    // The server keeps the document open: the next call sends its text as a change.
     analysis.catch(() => {
-      if (this.documents.get(uri)?.analysis === analysis)
-        this.documents.delete(uri);
+      if (this.documents.get(uri)?.analysis === analysis) {
+        this.documents.set(uri, { version, text: null, analysis });
+      }
     });
     return analysis;
   }
@@ -177,14 +186,21 @@ export class LspClient {
     this.send({ method, params });
   }
 
-  private request(method: string, params: unknown): Promise<unknown> {
+  private request(
+    method: string,
+    params: unknown,
+    timeoutMs: number | null = this.timeoutMs,
+  ): Promise<unknown> {
     if (this.failure) return Promise.reject(this.failure);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`${method} timed out`));
-      }, this.timeoutMs);
+      const timer =
+        timeoutMs === null
+          ? undefined
+          : setTimeout(() => {
+              this.pending.delete(id);
+              reject(new Error(`${method} timed out`));
+            }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.send({ id, method, params });
     });
@@ -223,7 +239,16 @@ export class LspClient {
     if (message.method !== undefined) {
       if (message.id !== undefined && message.id !== null) {
         // A request from the server (`client/registerCapability`, a refresh): acknowledge it.
-        this.send({ id: message.id, result: null });
+        // `workspace/configuration` wants one value per item: none is set here.
+        const items = (message.params as { items?: unknown[] } | undefined)
+          ?.items;
+        this.send({
+          id: message.id,
+          result:
+            message.method === "workspace/configuration"
+              ? (items ?? []).map(() => null)
+              : null,
+        });
         return;
       }
       if (message.method === "textDocument/publishDiagnostics") {

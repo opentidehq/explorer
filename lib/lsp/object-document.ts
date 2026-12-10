@@ -199,6 +199,19 @@ export function projectAnalysis(
   for (const diagnostic of analysis.diagnostics) {
     const { start, end } = diagnostic.range;
     if (end.line < first.line || start.line > last.line) continue;
+    // A finding that ends before the value starts on its first line (the key of a plain
+    // scalar, on the same line) is not about the shown text.
+    if (
+      end.line === first.line &&
+      end.character <= first.character &&
+      !(
+        start.line === end.line &&
+        start.character === end.character &&
+        start.character === first.character
+      )
+    ) {
+      continue;
+    }
     const from =
       toPanel(start) ??
       (start.line < first.line ? { line: 0, character: 0 } : null);

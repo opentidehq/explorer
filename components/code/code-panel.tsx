@@ -94,7 +94,13 @@ export function CodePanel({
   // The card sits where the token was: any scroll closes it.
   useEffect(() => {
     if (!card) return;
-    const close = () => {
+    const close = (event: Event) => {
+      // Scrolling the card itself, to read the rest of it, keeps it open.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-lsp-card]")
+      )
+        return;
       request.current++;
       setCard(null);
     };
@@ -123,7 +129,11 @@ export function CodePanel({
       "[data-char]",
     );
     const lineEl = target?.closest<HTMLElement>("[data-line]");
-    if (!target || !lineEl) return;
+    if (!target || !lineEl) {
+      // The gutter, the padding, past the end of a line: no token, so no card.
+      hideSoon();
+      return;
+    }
     const position: Position = {
       line: Number(lineEl.dataset["line"]),
       character: Number(target.dataset["char"]),

@@ -124,7 +124,36 @@ describe("CodePanel", () => {
       await vi.advanceTimersByTimeAsync(300);
     });
     expect(screen.getByRole("tooltip")).toBeTruthy();
+    // Scrolling the card to read the rest keeps it open; scrolling the page closes it.
+    fireEvent.scroll(screen.getByRole("tooltip"));
+    expect(screen.getByRole("tooltip")).toBeTruthy();
     fireEvent.scroll(container.querySelector("pre")!);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("does not open a card for a token the pointer has left for the gutter", async () => {
+    vi.useFakeTimers();
+    const hover = vi.fn<(position: Position) => Promise<string | null>>(
+      async () => "doc",
+    );
+    const { container } = render(
+      <CodePanel
+        code={CODE}
+        language="query"
+        caption="kql"
+        analysis={analysis}
+        hover={hover}
+        lineNumbers
+      />,
+    );
+    fireEvent.mouseOver(container.querySelector(".tok-type")!);
+    fireEvent.mouseOver(
+      container.querySelector("[data-line='0'] > [aria-hidden]")!,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(hover).not.toHaveBeenCalled();
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
