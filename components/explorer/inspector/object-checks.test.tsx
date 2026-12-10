@@ -240,6 +240,54 @@ describe("the rule's query panel", () => {
   });
 });
 
+describe("a signal's examples", () => {
+  it("opens an example in a language the server knows on its own, without findings", async () => {
+    server.analysis = (text) => ({
+      tokens: [{ line: 0, start: 0, length: 13, type: "type" }],
+      diagnostics: [
+        {
+          message: "a fragment",
+          severity: 1,
+          range: {
+            start: { line: 0, character: 0 },
+            end: { line: 0, character: text.length },
+          },
+        },
+      ],
+    });
+    const bundle = makeGraphFixtureBundle();
+    bundle.flatIndex[SIGNAL_ID]!["examples"] = [
+      { language: "KQL", query: "SecurityEvent | take 1" },
+      { language: "Sigma", query: "title: x" },
+    ];
+    current = buildCatalog(bundle, {}, null);
+    render(
+      <TooltipProvider>
+        <ExplorerProvider catalog={current} initialId={SIGNAL_ID}>
+          <Tabs id={SIGNAL_ID} />
+        </ExplorerProvider>
+      </TooltipProvider>,
+    );
+    await waitFor(() => {
+      expect(
+        document.querySelector("figure[data-lsp='ready'] .tok-type")
+          ?.textContent,
+      ).toBe("SecurityEvent");
+    });
+    expect(server.opened).toEqual([
+      {
+        uri: `inmemory:///explorer/examples/${SIGNAL_ID}/0.kql`,
+        text: "SecurityEvent | take 1",
+      },
+    ]);
+    expect(document.querySelector(".lsp-diag")).toBeNull();
+    // Sigma keeps the panel's own highlighter.
+    expect(document.querySelectorAll("figure[data-lsp='ready']")).toHaveLength(
+      1,
+    );
+  });
+});
+
 describe("helpers", () => {
   it("writes field paths and counts", () => {
     expect(

@@ -238,7 +238,10 @@ When using `opentide explorer serve`, detection content is resolved separately:
   hover card for tables, columns, operators, functions and fields, and underlines its findings. The
   inspector's **checks** tab lists them by severity; a click opens the line in the File tab.
   Findings about the reader's own workspace (`platform_not_enabled`) are left out. A signal an
-  objective embeds is checked with its objective's file.
+  objective embeds is checked with its objective's file. A signal's example queries, in a language
+  the server knows, are coloured and hoverable on their own, without findings. Every card is
+  reachable from the keyboard: Tab into a panel, then the arrow keys, Home and End move between
+  tokens, Enter toggles a card and Escape closes it.
 - **Permalinks** — `/threats/[uuid]/`, `/objectives/[uuid]/`, `/signals/[uuid]/`, `/rules/[uuid]/`
   open the explorer on that object, with per-object titles and descriptions for link previews. The
   address bar tracks the selection (`?o=`), view (`?v=`) and search (`?q=`); Back returns to the
