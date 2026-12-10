@@ -6,6 +6,12 @@ Each version's first paragraph is its summary: the GitHub Release and [opentide.
 
 ## [Unreleased]
 
+### Added
+
+- **The opentide language server runs in the explorer.** Queries and object YAML are coloured by the engine, and hovering a table, column, operator, function or field shows what the server knows about it ([#93](https://github.com/opentidehq/explorer/issues/93)).
+- **A checks tab for every object.** It lists the language server's findings by severity, with their code and field; a click opens the line in the File tab, and the code panels underline the same findings.
+- **`opentide-explorer build` ships the language server with the site.** The npm package carries it, so builds work offline; `OPENTIDE_LSP_WASM_DIR` uses a local build instead. A build without it works as before.
+
 ## [0.6.0] - 2026-11-06
 
 Visibility view: see the telemetry a library declares and the detections that use it.

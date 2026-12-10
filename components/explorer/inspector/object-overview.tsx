@@ -8,6 +8,10 @@ import {
 } from "@/components/explorer/explorer-state";
 import { VocabChip } from "@/components/explorer/inspector/vocab-chip";
 import { CodePanel } from "@/components/code/code-panel";
+import {
+  useObjectAnalysis,
+  type ObjectAnalysis,
+} from "@/components/code/use-object-analysis";
 import { Markdown } from "@/components/ui/markdown";
 import { Caption, Tag, TypeIcon } from "@/components/ui/tide";
 import {
@@ -183,11 +187,57 @@ function statusTone(status: string): "solid" | "accent" | "outline" {
   return "outline";
 }
 
+/**
+ * A query panel mapped onto the object's analysed YAML: the language server's tokens, hovers
+ * and findings for the query show here as in the File tab.
+ */
+function QueryPanel({
+  platform,
+  query,
+  document,
+}: {
+  platform: string;
+  query: string;
+  document: ObjectAnalysis;
+}) {
+  const { yaml, module, analysis, lsp, uri } = document;
+  const panel = useMemo(() => {
+    if (!yaml || !module || !analysis) return null;
+    const map = module.mapValueLines(
+      yaml,
+      ["configurations", platform, "query"],
+      query,
+    );
+    return map ? module.projectAnalysis(analysis, map) : null;
+  }, [yaml, module, analysis, platform, query]);
+  return (
+    <CodePanel
+      code={query}
+      language="query"
+      caption={`${platform} · query`}
+      maxHeight="22rem"
+      analysis={panel}
+      hover={lsp && panel ? (position) => lsp.hover(uri, position) : null}
+    />
+  );
+}
+
 /** A rule's integrations: each configuration, its status, and its query. */
-function Integrations({ body }: { body: ObjectBody }) {
+function Integrations({
+  summary,
+  body,
+}: {
+  summary: BundleObjectSummary;
+  body: ObjectBody;
+}) {
   const configurations =
     (body["configurations"] as Record<string, ObjectBody> | undefined) ?? {};
   const entries = Object.entries(configurations);
+  const hasQuery = entries.some(
+    ([, config]) => typeof config?.["query"] === "string",
+  );
+  // The language server starts only for a rule with a query to show.
+  const document = useObjectAnalysis(summary, body, hasQuery);
   if (!entries.length) return null;
   return (
     <Section label="integrations" aside={String(entries.length)}>
@@ -228,11 +278,10 @@ function Integrations({ body }: { body: ObjectBody }) {
                 </p>
               ) : null}
               {query ? (
-                <CodePanel
-                  code={query.trim()}
-                  language="query"
-                  caption={`${platform} · query`}
-                  maxHeight="22rem"
+                <QueryPanel
+                  platform={platform}
+                  query={query.trim()}
+                  document={document}
                 />
               ) : null}
             </div>
@@ -465,7 +514,9 @@ export function ObjectOverview({
 
       <ObjectLogSources id={summary.uuid} />
 
-      {summary.type === "rule" ? <Integrations body={body} /> : null}
+      {summary.type === "rule" ? (
+        <Integrations summary={summary} body={body} />
+      ) : null}
       {summary.type === "signal" ? (
         <Examples examples={body["examples"]} />
       ) : null}

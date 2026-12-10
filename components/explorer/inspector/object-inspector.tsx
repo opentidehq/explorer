@@ -8,6 +8,7 @@ import {
   useExplorerActions,
   type InspectorTab,
 } from "@/components/explorer/explorer-state";
+import { ObjectChecks } from "@/components/explorer/inspector/object-checks";
 import { ObjectFile } from "@/components/explorer/inspector/object-file";
 import { ObjectLinks } from "@/components/explorer/inspector/object-links";
 import { ObjectOverview } from "@/components/explorer/inspector/object-overview";
@@ -186,6 +187,7 @@ export function ObjectInspector({
               { value: "overview", label: "overview" },
               { value: "links", label: `links · ${links}` },
               { value: "file", label: "file" },
+              { value: "checks", label: "checks" },
             ]}
           />
           <button
@@ -213,6 +215,9 @@ export function ObjectInspector({
         ) : null}
         {tab === "links" ? <ObjectLinks id={summary.uuid} /> : null}
         {tab === "file" ? <ObjectFile summary={summary} body={body} /> : null}
+        {tab === "checks" ? (
+          <ObjectChecks summary={summary} body={body} />
+        ) : null}
       </div>
     </article>
   );

@@ -270,6 +270,13 @@ export async function build(args) {
   const appRoot = appRootFor(PACKAGE_ROOT);
   copyExports(exportsDir, appRoot);
 
+  // The language server for hover and checks: a checkout downloads the pinned release; an
+  // installed package ships it. `OPENTIDE_LSP_WASM_DIR` puts a local build in either.
+  const { vendorLsp } = await import("../scripts/fetch-lsp.mjs");
+  await vendorLsp(path.join(appRoot, "public", "lsp"), {
+    download: appRoot === PACKAGE_ROOT,
+  });
+
   // Only a git checkout regenerates schema types and type-checks: they feed the check, and
   // an installed package ships types from the released schemas. `require` would otherwise
   // find the generator or the checker in the user's own project.

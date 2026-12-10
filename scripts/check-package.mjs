@@ -66,9 +66,19 @@ function installAndBuild(work, tarball, manager) {
   ]);
 
   const out = path.join(project, "out", "explorer");
+  // A package that ships the language server publishes it with the site, offline.
+  const lsp = fs.existsSync(path.join(ROOT, "public", "lsp", "manifest.json"))
+    ? [
+        "lsp-worker.js",
+        path.join("lsp", "opentide_wasm.js"),
+        path.join("lsp", "opentide_wasm_bg.wasm"),
+        path.join("lsp", "manifest.json"),
+      ]
+    : [];
   for (const page of [
     "index.html",
     path.join("data", "explorer.bundle.json"),
+    ...lsp,
   ]) {
     if (!fs.existsSync(path.join(out, page))) {
       throw new Error(`${manager}: the build has no ${page}`);

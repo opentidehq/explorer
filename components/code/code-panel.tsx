@@ -1,13 +1,25 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { highlight, type HighlightLanguage } from "@/lib/code/highlight";
+import type { PanelAnalysis } from "@/lib/lsp/object-document";
+import type { Diagnostic, Position } from "@/lib/lsp/protocol";
 import { cn } from "@/lib/utils";
+import { HoverCard, type HoverState } from "./hover-card";
+import { diagnosticsAt, lineSegments, lineSeverity } from "@/lib/lsp/segments";
+
+/** How long the pointer rests on a token before its hover card is asked for. */
+const HOVER_DELAY_MS = 250;
 
 /**
  * A deep-tide code panel for real artefacts — an object's YAML, a rule's query. Navy in both
  * themes, as on opentide.org.
+ *
+ * With an `analysis` from the language server it paints the server's semantic tokens,
+ * underlines its findings and marks their lines, and shows a hover card for any token the
+ * server knows (`hover`). Until then, and in a build without the server, its own small
+ * highlighter paints the code.
  */
 export function CodePanel({
   code,
@@ -17,6 +29,9 @@ export function CodePanel({
   className,
   maxHeight = "28rem",
   lineNumbers = false,
+  analysis,
+  hover,
+  revealLine,
 }: {
   code: string;
   language: HighlightLanguage;
@@ -25,9 +40,23 @@ export function CodePanel({
   className?: string;
   maxHeight?: string;
   lineNumbers?: boolean;
+  analysis?: PanelAnalysis | null;
+  /** Hover markdown at a document position (the server's `textDocument/hover`). */
+  hover?: ((position: Position) => Promise<string | null>) | null;
+  /** A zero-based line to scroll to and flash. */
+  revealLine?: number | null;
 }) {
-  const lines = useMemo(() => highlight(code, language), [code, language]);
+  const fallback = useMemo(() => highlight(code, language), [code, language]);
+  const sourceLines = useMemo(
+    () => code.replace(/\r\n?/g, "\n").split("\n"),
+    [code],
+  );
   const [copied, setCopied] = useState(false);
+  const [card, setCard] = useState<HoverState | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const request = useRef(0);
+  const codeRef = useRef<HTMLElement | null>(null);
 
   const copy = async () => {
     try {
@@ -39,7 +68,127 @@ export function CodePanel({
     }
   };
 
-  const gutter = String(lines.length).length;
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (revealLine == null) return;
+    const line = codeRef.current?.querySelector<HTMLElement>(
+      `[data-line="${revealLine}"]`,
+    );
+    if (!line) return;
+    line.scrollIntoView?.({ block: "center" });
+    line.classList.add("lsp-reveal");
+    const done = window.setTimeout(
+      () => line.classList.remove("lsp-reveal"),
+      1800,
+    );
+    return () => window.clearTimeout(done);
+  }, [revealLine, analysis]);
+
+  // The card sits where the token was: any scroll closes it.
+  useEffect(() => {
+    if (!card) return;
+    const close = (event: Event) => {
+      // Scrolling the card itself, to read the rest of it, keeps it open.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-lsp-card]")
+      )
+        return;
+      request.current++;
+      setCard(null);
+    };
+    window.addEventListener("scroll", close, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", close, { capture: true });
+  }, [card]);
+
+  const cancelHide = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = null;
+  };
+  const hideSoon = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    cancelHide();
+    hideTimer.current = setTimeout(() => {
+      request.current++;
+      setCard(null);
+    }, 150);
+  };
+
+  /** Ask for the card of the token under the pointer. */
+  const onPointerOver = (event: React.MouseEvent<HTMLElement>) => {
+    if (!analysis) return;
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-char]",
+    );
+    const lineEl = target?.closest<HTMLElement>("[data-line]");
+    if (!target || !lineEl) {
+      // The gutter, the padding, past the end of a line: no token, so no card.
+      hideSoon();
+      return;
+    }
+    const position: Position = {
+      line: Number(lineEl.dataset["line"]),
+      character: Number(target.dataset["char"]),
+    };
+    cancelHide();
+    if (timer.current) clearTimeout(timer.current);
+    if (
+      card &&
+      card.position.line === position.line &&
+      card.position.character === position.character
+    ) {
+      return;
+    }
+    timer.current = setTimeout(async () => {
+      const id = ++request.current;
+      const findings = diagnosticsAt(analysis.diagnostics, position);
+      let markdown: string | null = null;
+      if (hover) {
+        try {
+          markdown = await hover(analysis.toDocument(position));
+        } catch {
+          markdown = null;
+        }
+      }
+      if (id !== request.current) return;
+      if (!markdown && !findings.length) {
+        setCard(null);
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      setCard({
+        position,
+        markdown,
+        findings,
+        anchor: { left: rect.left, top: rect.bottom, bottom: rect.top },
+      });
+    }, HOVER_DELAY_MS);
+  };
+
+  const gutter = String(sourceLines.length).length;
+  const byLine = useMemo(() => {
+    if (!analysis) return null;
+    const diagnostics: Diagnostic[][] = sourceLines.map(() => []);
+    for (const diagnostic of analysis.diagnostics) {
+      const { start, end } = diagnostic.range;
+      for (
+        let line = start.line;
+        line <= Math.min(end.line, sourceLines.length - 1);
+        line++
+      ) {
+        diagnostics[line]?.push(diagnostic);
+      }
+    }
+    return diagnostics;
+  }, [analysis, sourceLines]);
 
   return (
     <figure
@@ -47,6 +196,7 @@ export function CodePanel({
         "tide-code m-0 flex min-w-0 flex-col overflow-hidden",
         className,
       )}
+      data-lsp={analysis ? "ready" : undefined}
     >
       <figcaption className="flex items-center justify-between gap-3 border-b border-white/10 py-1.5 pl-4 pr-1.5 font-mono text-[11px] text-code-dim">
         <span className="min-w-0 truncate">{caption}</span>
@@ -70,35 +220,85 @@ export function CodePanel({
         className="tide-scroll m-0 overflow-auto py-3 font-mono text-[12px] leading-[1.65]"
         style={{ maxHeight }}
       >
-        <code className="block min-w-max">
-          {lines.map((tokens, i) => (
-            <span key={i} className="flex px-4">
-              {lineNumbers ? (
-                <span
-                  aria-hidden
-                  className="mr-4 shrink-0 select-none text-right text-code-dim/50"
-                  style={{ width: `${gutter}ch` }}
-                >
-                  {i + 1}
-                </span>
-              ) : null}
-              <span className="whitespace-pre">
-                {tokens.length === 0
-                  ? " "
-                  : tokens.map((token, k) =>
-                      token.kind === "plain" ? (
-                        token.text
-                      ) : (
-                        <span key={k} className={`tok-${token.kind}`}>
-                          {token.text}
-                        </span>
-                      ),
+        {/* Hover cards follow the pointer; keyboard access is #95. */}
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+        <code
+          ref={codeRef}
+          className="block min-w-max"
+          // oxlint-disable-next-line jsx-a11y/mouse-events-have-key-events
+          onMouseOver={analysis ? onPointerOver : undefined}
+          onMouseLeave={analysis ? hideSoon : undefined}
+        >
+          {sourceLines.map((text, i) => {
+            const findings = byLine?.[i] ?? [];
+            const severity = findings.length ? lineSeverity(findings) : null;
+            return (
+              <span
+                key={i}
+                data-line={i}
+                className={cn(
+                  "flex px-4",
+                  severity ? `lsp-line lsp-line-${severity}` : null,
+                )}
+              >
+                {lineNumbers ? (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mr-4 shrink-0 select-none text-right text-code-dim/50",
+                      severity ? `lsp-gutter-${severity}` : null,
                     )}
+                    style={{ width: `${gutter}ch` }}
+                  >
+                    {i + 1}
+                  </span>
+                ) : null}
+                <span className="whitespace-pre">
+                  {analysis
+                    ? text.length === 0
+                      ? " "
+                      : lineSegments(text, i, analysis.tokens, findings).map(
+                          (segment) => (
+                            <span
+                              key={segment.start}
+                              data-char={segment.start}
+                              className={cn(
+                                segment.kind !== "plain"
+                                  ? `tok-${segment.kind}`
+                                  : null,
+                                segment.severity
+                                  ? `lsp-diag lsp-diag-${segment.severity}`
+                                  : null,
+                              )}
+                            >
+                              {segment.text}
+                            </span>
+                          ),
+                        )
+                    : (fallback[i] ?? []).length === 0
+                      ? " "
+                      : (fallback[i] ?? []).map((token, k) =>
+                          token.kind === "plain" ? (
+                            token.text
+                          ) : (
+                            <span key={k} className={`tok-${token.kind}`}>
+                              {token.text}
+                            </span>
+                          ),
+                        )}
+                </span>
               </span>
-            </span>
-          ))}
+            );
+          })}
         </code>
       </pre>
+      {card ? (
+        <HoverCard
+          state={card}
+          onPointerEnter={cancelHide}
+          onPointerLeave={hideSoon}
+        />
+      ) : null}
     </figure>
   );
 }
