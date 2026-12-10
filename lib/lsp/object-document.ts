@@ -9,6 +9,7 @@ import { isScalar, parseDocument, stringify } from "yaml";
 import { SIGNAL_OBJECTIVE_KEY } from "@/lib/opentide/graph";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 import type { Analysis, Diagnostic, Position, SemanticToken } from "./protocol";
+import { objectUri } from "./uri";
 
 /**
  * Whether a signal is one an objective embeds, promoted to an object by the bundle. Bundles
@@ -44,7 +45,8 @@ export function objectYaml(body: ObjectBody, embedded: boolean): string {
   return stringify(fileBody(body, embedded), { lineWidth: 0 });
 }
 
-export { OBJECT_LANGUAGE, objectUri } from "./uri";
+export { OBJECT_LANGUAGE } from "./uri";
+export { objectUri };
 
 /**
  * Where each line of a string shown on its own sits in the document: for line `i` of the
@@ -232,4 +234,27 @@ export function projectAnalysis(
       return { line: at.line, character: at.character + character };
     },
   };
+}
+
+/**
+ * Every object the language server checks on its own, as documents: embedded signals are
+ * left out (their objective's file holds them).
+ */
+export function corpusTargets(
+  summaries: readonly BundleObjectSummary[],
+  bodies: Readonly<Record<string, ObjectBody | undefined>>,
+  isObjective: (id: string) => boolean,
+): Array<{ uuid: string; uri: string; text: string; knownPath: boolean }> {
+  const targets = [];
+  for (const summary of summaries) {
+    const body = bodies[summary.uuid];
+    if (!body || isEmbeddedSignal(summary, body, isObjective)) continue;
+    targets.push({
+      uuid: summary.uuid,
+      uri: objectUri(summary),
+      text: objectYaml(body, false),
+      knownPath: Boolean(summary.path),
+    });
+  }
+  return targets;
 }

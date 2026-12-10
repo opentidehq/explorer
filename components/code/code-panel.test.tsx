@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodePanel } from "@/components/code/code-panel";
 import type { PanelAnalysis } from "@/lib/lsp/object-document";
@@ -219,8 +225,12 @@ describe("CodePanel", () => {
     expect(document.activeElement).toBe(stops[2]);
     expect(stops[2]!.tabIndex).toBe(0);
     expect(stops[0]!.tabIndex).toBe(-1);
-    expect((await screen.findByRole("tooltip")).textContent).toContain(
-      "unknown tabular operator",
+    // The card for `SecurityEvent` goes at once; `wherex`'s replaces it.
+    expect(screen.queryByText("doc 50:6")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("tooltip").textContent).toContain(
+        "unknown tabular operator",
+      ),
     );
     fireEvent.keyDown(stops[2]!, { key: "End" });
     expect(document.activeElement).toBe(stops[3]);

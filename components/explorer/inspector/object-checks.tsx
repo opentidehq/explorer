@@ -2,6 +2,7 @@
 
 import { useExplorerActions } from "@/components/explorer/explorer-state";
 import { useObjectAnalysis } from "@/components/code/use-object-analysis";
+import { fieldPath } from "@/lib/lsp/corpus-check";
 import {
   SEVERITY_LABEL,
   severityOf,
@@ -10,16 +11,7 @@ import {
 } from "@/lib/lsp/protocol";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 
-/** A finding's field path (`configurations.sentinel.query`), when the server gives one. */
-export function fieldPath(diagnostic: Diagnostic): string | null {
-  const path = diagnostic.data?.field_path;
-  if (!Array.isArray(path) || !path.length) return null;
-  return path
-    .map((part, i) =>
-      typeof part === "number" ? `[${part}]` : i === 0 ? part : `.${part}`,
-    )
-    .join("");
-}
+export { fieldPath };
 
 /** How many findings of each severity, worst first, for a heading. */
 export function severityCounts(diagnostics: Diagnostic[]): string {

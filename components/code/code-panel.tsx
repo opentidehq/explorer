@@ -157,6 +157,9 @@ export function CodePanel({
     ) {
       return;
     }
+    // From the keyboard the card follows focus at once: another token's card would be read
+    // as this one's while its own loads.
+    if (delay === 0 && card) setCard(null);
     timer.current = setTimeout(async () => {
       const id = ++request.current;
       const findings = diagnosticsAt(analysis.diagnostics, position);

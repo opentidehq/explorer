@@ -12,6 +12,7 @@ Each version's first paragraph is its summary: the GitHub Release and [opentide.
 - **A checks tab for every object.** It lists the language server's findings by severity, with their code and field; a click opens the line in the File tab, and the code panels underline the same findings.
 - **Example queries are coloured by the language server too.** A signal's examples in KQL, SPL, ES|QL, EQL, Kibana KQL, Lucene, Falco, CQL, YARA-L, Exabeam, Datadog or YARA get the engine's colours and hover cards, without findings, since examples can be fragments ([#95](https://github.com/opentidehq/explorer/issues/95)).
 - **Hover cards work from the keyboard.** Tab into a code panel to reach its first token; the arrow keys, Home and End move between tokens, each showing its card; Enter toggles it and Escape closes it.
+- **Check the whole corpus from the rail.** The checks section runs every object through the language server, lists the findings by code with the objects and fields each is on, and narrows the graph and catalogue to the objects with a code, or with any error; a result is kept for its bundle until it changes ([#94](https://github.com/opentidehq/explorer/issues/94)).
 - **`opentide-explorer build` ships the language server with the site.** The npm package carries it, so builds work offline; `OPENTIDE_LSP_WASM_DIR` uses a local build instead. A build without it works as before.
 
 ## [0.6.0] - 2026-11-06

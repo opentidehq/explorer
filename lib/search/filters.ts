@@ -551,3 +551,28 @@ export function withReach(query: string, mode: RelationMode): string {
   if (mode === DEFAULT_FILTERS.relationMode) return stripped;
   return `${stripped} reach:${REACH_VALUE[mode]}`.trim();
 }
+
+const UUID_CLAUSE_RE = /^uuid:./i;
+const ANY_UUID_CLAUSE_RE = /^uuid(?::|!=)/i;
+
+/** The search's `uuid:` values, in order. */
+export function uuidClauses(query: string): string[] {
+  return tokensOf(query)
+    .filter((token) => UUID_CLAUSE_RE.test(token))
+    .map((token) => token.slice(5).replace(/^"|"$/g, ""));
+}
+
+/**
+ * The search narrowed to `uuids` (alternatives of one field), in place of any `uuid:` or
+ * `uuid!=` it had (an exclusion would hide part of the set); the rest stays. A search with OR is replaced, since the set would narrow only one of
+ * its alternatives. No uuids: the `uuid:` clauses go.
+ */
+export function withUuids(query: string, uuids: readonly string[]): string {
+  const tokens = tokensOf(query);
+  const rest = tokens.includes("OR")
+    ? []
+    : tokens.filter((token) => !ANY_UUID_CLAUSE_RE.test(token));
+  return [...rest, ...uuids.map((uuid) => clauseText("uuid", ":", uuid))]
+    .join(" ")
+    .trim();
+}
