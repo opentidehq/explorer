@@ -1,43 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { useCatalog } from "@/components/explorer/explorer-state";
+import { useCatalog, useExplorer } from "@/components/explorer/explorer-state";
 import { CodePanel } from "@/components/code/code-panel";
+import { useObjectAnalysis } from "@/components/code/use-object-analysis";
 import { sourceUrl } from "@/lib/explorer/fields";
-import { SIGNAL_OBJECTIVE_KEY } from "@/lib/opentide/graph";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 
 /**
- * Whether a signal is one an objective embeds, promoted to an object by the bundle. Bundles
- * from earlier generators marked those by writing the objective over `parent`, which the
- * spec gives to a parent signal: such a `parent` counts only when it names an objective.
+ * The object as YAML, in a deep-tide panel, with a link to the file at the bundle's commit.
+ * It is the document the language server analyses: its tokens, findings and hovers show here.
  */
-function isEmbeddedSignal(
-  summary: BundleObjectSummary,
-  body: ObjectBody,
-  isObjective: (id: string) => boolean,
-): boolean {
-  if (summary.type !== "signal") return false;
-  if (typeof body[SIGNAL_OBJECTIVE_KEY] === "string") return true;
-  const parent = body["parent"];
-  return typeof parent === "string" && isObjective(parent);
-}
-
-/** What the file says. Embedded signals show without the fields the bundle adds to them. */
-function fileBody(body: ObjectBody, embedded: boolean): ObjectBody {
-  if (!embedded) return body;
-  const {
-    metadata: _metadata,
-    [SIGNAL_OBJECTIVE_KEY]: objective,
-    ...signal
-  } = body;
-  // Bundles from earlier generators wrote the objective over the signal's `parent`.
-  if (objective === undefined) delete signal["parent"];
-  return signal;
-}
-
-/** The object as YAML, in a deep-tide panel, with a link to the file at the bundle's commit. */
 export function ObjectFile({
   summary,
   body,
@@ -45,30 +19,17 @@ export function ObjectFile({
   summary: BundleObjectSummary;
   body: ObjectBody;
 }) {
-  const { bundle, summaries } = useCatalog();
-  const [yaml, setYaml] = useState<string | null>(null);
-  const embedded = isEmbeddedSignal(
+  const { bundle } = useCatalog();
+  const reveal = useExplorer((s) => s.revealLine);
+  const { yaml, embedded, module, lsp, analysis, uri } = useObjectAnalysis(
     summary,
     body,
-    (id) => summaries.get(id)?.type === "objective",
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    // The YAML serialiser loads only when a file is opened. If its chunk cannot load,
-    // show the object as JSON rather than a skeleton that never resolves.
-    const content = fileBody(body, embedded);
-    import("yaml")
-      .then(({ stringify }) => {
-        if (!cancelled) setYaml(stringify(content, { lineWidth: 0 }));
-      })
-      .catch(() => {
-        if (!cancelled) setYaml(JSON.stringify(content, null, 2));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [body, embedded]);
+  const panel = useMemo(
+    () => (analysis && module ? module.wholeDocument(analysis) : null),
+    [analysis, module],
+  );
 
   const url = sourceUrl(bundle.source, summary.path);
   const caption = summary.path
@@ -91,6 +52,10 @@ export function ObjectFile({
       caption={caption}
       lineNumbers
       maxHeight="none"
+      analysis={panel}
+      hover={lsp ? (position) => lsp.hover(uri, position) : null}
+      revealLine={reveal?.line ?? null}
+      key={reveal?.nonce ?? 0}
       aside={
         url ? (
           <a

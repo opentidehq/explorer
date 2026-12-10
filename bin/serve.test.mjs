@@ -143,6 +143,16 @@ describe("createStaticServer", () => {
     expect(await res.text()).toBe("<p>abc</p>");
   });
 
+  it("serves the language server's module as WebAssembly", async () => {
+    const dir = exportDir();
+    fs.mkdirSync(path.join(dir, "lsp"));
+    fs.writeFileSync(path.join(dir, "lsp", "opentide_wasm_bg.wasm"), "\0asm");
+    const base = await listen(dir);
+    const res = await fetch(`${base}/lsp/opentide_wasm_bg.wasm`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/wasm");
+  });
+
   it("redirects to the trailing slash, keeping the query", async () => {
     const base = await listen(exportDir());
     const res = await fetch(`${base}/threats/abc?view=graph`, {

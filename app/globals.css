@@ -343,6 +343,10 @@
   .tide-code .tok-fn {
     color: #c9b6ff;
   }
+  .tide-code .tok-type {
+    color: var(--tide-code-num);
+    font-weight: 600;
+  }
   .tide-code .tok-op,
   .tide-code .tok-punct {
     color: var(--tide-code-dim);
@@ -350,6 +354,78 @@
   .tide-code .tok-comment {
     color: color-mix(in srgb, var(--tide-code-dim) 75%, transparent);
     font-style: italic;
+  }
+
+  /* Language server findings in a code panel: navy in both themes, so fixed hues. */
+  .tide-code {
+    --lsp-error: #ff6b6b;
+    --lsp-warning: #f2a65a;
+    --lsp-info: var(--tide-code-key);
+    --lsp-hint: var(--tide-code-dim);
+  }
+  .tide-code .lsp-diag {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  .tide-code .lsp-diag-error {
+    text-decoration-color: var(--lsp-error);
+  }
+  .tide-code .lsp-diag-warning {
+    text-decoration-color: var(--lsp-warning);
+  }
+  .tide-code .lsp-diag-info {
+    text-decoration-color: var(--lsp-info);
+  }
+  .tide-code .lsp-diag-hint {
+    text-decoration-style: dotted;
+    text-decoration-color: var(--lsp-hint);
+  }
+  .tide-code .lsp-line {
+    box-shadow: inset 2px 0 0 var(--lsp-mark);
+  }
+  .tide-code .lsp-line-error {
+    --lsp-mark: var(--lsp-error);
+  }
+  .tide-code .lsp-line-warning {
+    --lsp-mark: var(--lsp-warning);
+  }
+  .tide-code .lsp-line-info {
+    --lsp-mark: var(--lsp-info);
+  }
+  .tide-code .lsp-line-hint {
+    --lsp-mark: transparent;
+  }
+  .tide-code .lsp-gutter-error,
+  .tide-code .lsp-gutter-warning,
+  .tide-code .lsp-gutter-info {
+    color: var(--lsp-mark);
+  }
+  .tide-code .lsp-reveal {
+    background-color: color-mix(in srgb, var(--tide-code-key) 18%, transparent);
+    transition: background-color 0.6s;
+  }
+  .lsp-badge {
+    flex-shrink: 0;
+    align-self: flex-start;
+    border-radius: 0.375rem;
+    padding: 0 0.375rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    line-height: 1.6;
+    border: 1px solid currentColor;
+  }
+  .lsp-badge-error {
+    color: var(--tide-danger);
+  }
+  .lsp-badge-warning {
+    color: var(--tide-warn);
+  }
+  .lsp-badge-info,
+  .lsp-badge-hint {
+    color: var(--tide-muted, currentColor);
   }
 
   /* Thin themed scrollbars. */

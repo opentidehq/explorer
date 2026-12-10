@@ -43,22 +43,23 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "pnpm codegen:specs && node scripts/generate-mock-bundle.mjs && pnpm typecheck && next build",
+    "build": "pnpm codegen:specs && node scripts/generate-mock-bundle.mjs && node scripts/fetch-lsp.mjs && pnpm typecheck && next build",
     "typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.scripts.json",
     "lint": "oxlint --deny-warnings --report-unused-disable-directives",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "doctor": "react-doctor .",
-    "test": "node scripts/generate-mock-bundle.mjs && vitest run",
+    "test": "node scripts/generate-mock-bundle.mjs && node scripts/fetch-lsp.mjs && vitest run",
     "test:watch": "vitest",
     "test:unit": "vitest run --project unit",
     "test:components": "vitest run --project components",
-    "test:coverage": "node scripts/generate-mock-bundle.mjs && vitest run --coverage",
+    "test:coverage": "node scripts/generate-mock-bundle.mjs && node scripts/fetch-lsp.mjs && vitest run --coverage",
     "check": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm codegen:check",
     "codegen:specs": "node scripts/codegen-from-specs.mjs",
     "codegen:check": "node scripts/codegen-from-specs.mjs --check",
     "validate": "pnpm codegen:specs && pnpm check && pnpm build",
-    "prepublishOnly": "pnpm validate"
+    "prepublishOnly": "pnpm validate",
+    "fetch:lsp": "node scripts/fetch-lsp.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

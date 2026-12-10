@@ -74,6 +74,12 @@ jobs:
           OPENTIDE_USE_FIXTURE: "1"
           SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
 
+      # The package ships the pinned language server (public/lsp); never publish without it.
+      - name: Vendor the language server
+        run: node scripts/fetch-lsp.mjs
+        env:
+          OPENTIDE_LSP_REQUIRED: "1"
+
       # The tarball, installed with npm and pnpm into empty projects, builds a corpus.
       - name: Package works when installed
         run: node scripts/check-package.mjs

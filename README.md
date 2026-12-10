@@ -233,6 +233,12 @@ When using `opentide explorer serve`, detection content is resolved separately:
   definitions, rule queries per integration, its links read from the fields that hold them, and its
   YAML with a link to the file at the bundle's commit. With nothing selected it shows the library's
   coverage, integrations and most-chained threats.
+- **Language server** — the opentide language server (`opentide-lsp`), compiled to WebAssembly,
+  runs in a web worker once an object with code is opened. It colours queries and YAML, shows a
+  hover card for tables, columns, operators, functions and fields, and underlines its findings. The
+  inspector's **checks** tab lists them by severity; a click opens the line in the File tab.
+  Findings about the reader's own workspace (`platform_not_enabled`) are left out. A signal an
+  objective embeds is checked with its objective's file.
 - **Permalinks** — `/threats/[uuid]/`, `/objectives/[uuid]/`, `/signals/[uuid]/`, `/rules/[uuid]/`
   open the explorer on that object, with per-object titles and descriptions for link previews. The
   address bar tracks the selection (`?o=`), view (`?v=`) and search (`?q=`); Back returns to the
@@ -255,6 +261,24 @@ publishing it.
 `vocab.index.json` (the full index from `pnpm codegen:specs`, ~15 MB) is the fallback when
 `explorer.vocab.json` is absent; bundles from older generators that ship `models` and `signals`
 beside `flatIndex` still load.
+
+## Language server
+
+`scripts/fetch-lsp.mjs` vendors the opentide release's `opentide-wasm-web-v<version>.zip` into
+`public/lsp/` (gitignored): the wasm-bindgen glue, the module and its licences, checked against
+the sha256 pinned in the script (`LSP_PIN`, from the release's `SHA256SUMS`). `pnpm build` and
+`opentide-explorer build` in a checkout run it; the npm package ships `public/lsp/`, so
+`npx @opentide/explorer build` works offline. `public/lsp-worker.js` loads it in a module worker
+when an object with code is opened; the regex highlighter paints first and the server's answer
+replaces it.
+
+| Variable                | Effect                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `OPENTIDE_LSP_WASM_DIR` | Copy a local `opentide-wasm` web build from this folder instead of downloading |
+| `OPENTIDE_LSP_REQUIRED` | `1`: fail when it cannot be vendored (CI and publishing set it)                |
+
+Without it the explorer builds and works as before, with no hover, server colours or checks. To
+move to a newer engine, set `LSP_PIN` to the release's version and its sha256.
 
 ## Upstream exports
 
