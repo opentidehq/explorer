@@ -92,7 +92,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
     "json-schema-to-typescript": "^16.0.0",
-    "oxfmt": "^0.81.0",
+    "oxfmt": "^0.82.0",
     "oxlint": "^1.96.0",
     "react-doctor": "^0.9.18",
     "smol-toml": "^1.9.1",
