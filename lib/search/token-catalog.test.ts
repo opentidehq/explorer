@@ -3,6 +3,7 @@ import { parseFilterTokens } from "@/lib/search/filters";
 import { getTokenSuggestions } from "@/lib/search/token-autocomplete";
 import {
   buildTokenVocabulary,
+  enrichTokenVocabulary,
   matchFields,
   valuesForField,
 } from "@/lib/search/token-catalog";
@@ -57,6 +58,21 @@ describe("token-catalog", () => {
     expect(valuesForField("platform", vocab)).toEqual([
       { value: "sentinel", label: "Microsoft Sentinel" },
     ]);
+  });
+
+  it("says what a value is in plain text, without the links of its source", () => {
+    const vocab = enrichTokenVocabulary(buildTokenVocabulary(miniBundle), {
+      actors: {
+        APT29: {
+          name: "APT29",
+          description:
+            "[APT29](https://attack.mitre.org/groups/G0016) is a group.",
+        },
+      },
+    });
+    expect(valuesForField("actor", vocab)[0]?.description).toBe(
+      "APT29 is a group.",
+    );
   });
 
   it("returns platform values for platform field", () => {

@@ -257,7 +257,10 @@ export function buildTokenVocabulary(
 function hintFromTerm(term: VocabTerm): TokenValueHint {
   return {
     label: formatVocabDisplayName(term.name),
-    description: term.description?.trim() || undefined,
+    // One line of plain text: a link in Markdown says its words.
+    description:
+      term.description?.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim() ||
+      undefined,
     aliases: term.aliases,
   };
 }

@@ -79,6 +79,7 @@ export function FloatingCard({
     >
       {children}
     </div>,
-    document.body,
+    // Beside the pane, whose own box would hold it in: part of the details to a screen reader.
+    document.querySelector(".details") ?? document.body,
   );
 }
