@@ -360,7 +360,11 @@ export function OverviewView({
       stage.settle();
       stage.show(mark ? centred(mark, size, 0.8) : whole());
     } else if (around) {
-      stage.glide(revealing(now.current, around, size));
+      // Opened at the edge, or covered by the pane that opened: its links are what is asked for.
+      const { x, y, zoom } = revealing(now.current, around, size);
+      if (x !== now.current.x || y !== now.current.y) {
+        stage.glide(centred(mark, size, zoom));
+      }
     } else if (!moved.current) {
       stage.show(whole());
     }
