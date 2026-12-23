@@ -238,8 +238,10 @@ describe("attack paths", () => {
     await drawing("Attack paths from t1 to t9");
     // Smaller than what is only opened: the whole path fits.
     const world = document.querySelector<HTMLElement>(".gr-world")!;
-    const [, scale] = /scale\(([\d.]+)\)/.exec(world.style.transform)!;
-    expect(Number(scale)).toBeLessThan(0.86);
+    // The drawing is placed a frame after it is there.
+    const scale = () => /scale\(([\d.]+)\)/.exec(world.style.transform)?.[1];
+    await waitFor(() => expect(scale()).toBeDefined());
+    expect(Number(scale())).toBeLessThan(0.86);
   });
 
   it("stand out while the panel names them, and no longer than that", async () => {

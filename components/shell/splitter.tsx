@@ -89,6 +89,8 @@ export function Splitter({
       aria-valuenow={Math.round(share)}
       aria-valuemin={MIN}
       aria-valuemax={MAX}
+      // A separator that takes the keyboard is a widget (WAI-ARIA's window splitter).
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={0}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
