@@ -274,3 +274,149 @@ export function matchesLogSource(
     .filter(Boolean)
     .every((word) => haystack.includes(word));
 }
+
+/**
+ * One log source as the telemetry view lists it, declared or not: `undeclared` ones a rule's
+ * query reads, `named` ones only a signal's `data.logsources` names.
+ */
+export interface TelemetryRow {
+  key: string;
+  system: string;
+  name: string;
+  status: "declared" | "undeclared" | "named";
+  /** What the export declares of it; null when nothing does. */
+  source: VisibilityLogSource | null;
+  rules: string[];
+  signals: string[];
+  objectives: string[];
+  /** Whether its system declares any log source, so query checks warn about this one. */
+  systemDeclares: boolean;
+}
+
+export function telemetryRows(visibility: VisibilityExport): TelemetryRow[] {
+  const rows = new Map<string, TelemetryRow>();
+  /** The export may say a thing twice: what uses it is joined, each once. */
+  const add = (row: Omit<TelemetryRow, "key">) => {
+    const key = logSourceKey(row);
+    const known = rows.get(key);
+    if (!known) {
+      rows.set(key, { key, ...row });
+      return;
+    }
+    known.rules = [...new Set([...known.rules, ...row.rules])];
+    known.signals = [...new Set([...known.signals, ...row.signals])];
+    known.objectives = [...new Set([...known.objectives, ...row.objectives])];
+  };
+  for (const source of visibility.logsources) {
+    add({
+      system: source.system,
+      name: source.name,
+      status: "declared",
+      source,
+      rules: source.rules,
+      signals: [
+        ...new Set(source.signals.flatMap(({ uuid }) => (uuid ? uuid : []))),
+      ],
+      objectives: source.objectives,
+      systemDeclares: true,
+    });
+  }
+  for (const item of visibility.undeclared) {
+    add({
+      system: item.system,
+      name: item.name,
+      status: "undeclared",
+      source: null,
+      rules: item.rules,
+      signals: [],
+      objectives: [],
+      systemDeclares: item.system_declares,
+    });
+  }
+  for (const item of visibility.unknown_signal_sources) {
+    add({
+      system: "",
+      name: item.name,
+      status: "named",
+      source: null,
+      rules: [],
+      signals: [],
+      objectives: item.objectives,
+      systemDeclares: false,
+    });
+  }
+  return [...rows.values()];
+}
+
+const isUsed = (row: TelemetryRow) =>
+  row.rules.length > 0 || row.objectives.length > 0;
+
+/** The rows a question leaves: each names what someone has to look into. */
+export const TELEMETRY_SHOWS = [
+  "all",
+  "undeclared",
+  "unused",
+  "no-columns",
+] as const;
+export type TelemetryShow = (typeof TELEMETRY_SHOWS)[number];
+
+export function showsTelemetry(show: TelemetryShow, row: TelemetryRow) {
+  switch (show) {
+    case "all":
+      return true;
+    case "undeclared":
+      return row.status !== "declared";
+    case "unused":
+      return row.status === "declared" && !isUsed(row);
+    case "no-columns":
+      return row.source !== null && !row.source.columns.length;
+  }
+}
+
+export type TelemetrySortKey =
+  | "name"
+  | "system"
+  | "status"
+  | "rules"
+  | "signals"
+  | "objectives";
+export interface TelemetrySort {
+  key: TelemetrySortKey;
+  descending: boolean;
+}
+
+/** What needs declaring first. */
+const STATUS_ORDER = { undeclared: 0, named: 1, declared: 2 } as const;
+
+/** Ties go to the source more rules read, then by name. */
+export function sortTelemetry(
+  rows: readonly TelemetryRow[],
+  { key, descending }: TelemetrySort,
+): TelemetryRow[] {
+  const by = (a: TelemetryRow, b: TelemetryRow) => {
+    switch (key) {
+      case "name":
+      case "system":
+        return a[key].localeCompare(b[key]);
+      case "status":
+        return STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+      default:
+        return a[key].length - b[key].length;
+    }
+  };
+  return rows.toSorted(
+    (a, b) =>
+      (descending ? by(b, a) : by(a, b)) ||
+      b.rules.length - a.rules.length ||
+      a.name.localeCompare(b.name) ||
+      a.system.localeCompare(b.system),
+  );
+}
+
+/** What uses a log source, each once, in the order its pane lists them. */
+export function objectsOfSource(row: TelemetryRow): string[] {
+  const readers = row.source?.read_by ?? [];
+  return [
+    ...new Set([...readers, ...row.rules, ...row.signals, ...row.objectives]),
+  ];
+}
