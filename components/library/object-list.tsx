@@ -40,6 +40,7 @@ import { listLayout, visibleRows, type ListLayout } from "@/lib/explorer/rows";
 const ROW = 32;
 const PHONE_ROW = 52;
 const HEADING = 30;
+const PHONE_HEADING = 44;
 const HEAD = 28;
 
 /** Where each list was scrolled to, so that coming back to it finds the same rows. */
@@ -162,11 +163,13 @@ export function ObjectList({
     s.route.open?.kind === "object" ? s.route.open.id : null,
   );
   const cursor = useExplorer((s) => s.cursor);
-  const rowHeight = useMedia("(max-width: 640px)") ? PHONE_ROW : ROW;
+  const phone = useMedia("(max-width: 640px)");
+  const rowHeight = phone ? PHONE_ROW : ROW;
+  const heading = phone ? PHONE_HEADING : HEADING;
 
   const layout = useMemo(
-    () => listLayout(groups, collapsed, rowHeight, HEADING),
-    [groups, collapsed, rowHeight],
+    () => listLayout(groups, collapsed, rowHeight, heading),
+    [groups, collapsed, rowHeight, heading],
   );
   // Previous and next go down the rows as they stand, past those of a folded group.
   useEffect(() => setSequence(layout.ids), [layout, setSequence]);
@@ -355,7 +358,7 @@ function useFocusOnOpen(
     }
     if (openId === null) return;
     // Under the columns' names and the heading that stick to the top.
-    const above = top - HEADING;
+    const above = top - (rowHeight === PHONE_ROW ? PHONE_HEADING : HEADING);
     const below = top + HEAD + rowHeight - box.clientHeight;
     if (box.scrollTop > above) box.scrollTo({ top: above });
     else if (box.scrollTop < below) box.scrollTo({ top: below });

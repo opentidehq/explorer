@@ -344,6 +344,9 @@ kbd {
     --row: 52px;
     --gut: 14px;
   }
+  .seg > * {
+    min-height: var(--ctl);
+  }
   body {
     font-size: 15px;
   }
@@ -355,6 +358,12 @@ kbd {
   input,
   .input {
     font-size: 16px;
+  }
+}
+/* A finger on a wider screen: a tablet. */
+@media (pointer: coarse) {
+  :root {
+    --ctl: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

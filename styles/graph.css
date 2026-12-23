@@ -846,7 +846,7 @@
 }
 @media (max-width: 640px) {
   .gr-switch {
-    min-height: 40px;
+    min-height: 44px;
   }
   /* Two fingers zoom; the way back to all of it stays. */
   .gr-zoom button {
@@ -860,7 +860,7 @@
     height: 44px;
   }
   .gr-key button {
-    min-height: 40px;
+    min-height: 44px;
   }
   .gr-minimap {
     display: none;

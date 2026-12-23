@@ -657,7 +657,7 @@ function SignalNeeds({ tabs }: { tabs: ReactNode }) {
       <Head tabs={tabs} name="signal-data" table={table}>
         <FilterBox
           label="Filter by what is needed"
-          placeholder="Sysmon, DNS, proxy…"
+          placeholder="Data or signal"
           value={text}
           onChange={setText}
         />

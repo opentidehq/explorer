@@ -787,7 +787,7 @@ dialog::backdrop {
     display: none;
   }
   .find {
-    height: 36px;
+    height: 44px;
     max-width: none;
   }
   .find > kbd {
@@ -830,6 +830,9 @@ dialog::backdrop {
   }
   .toolbar-row {
     min-height: 44px;
+  }
+  .group {
+    height: 44px;
   }
   .pane-head {
     min-height: 48px;
@@ -877,5 +880,49 @@ dialog::backdrop {
   0%,
   90% {
     opacity: 1;
+  }
+}
+
+/*
+ * Small marks and lines of text take a click a little outside themselves: 24px for a mouse,
+ * 44px for a finger. The rows they stand in are as high, so none reaches into another.
+ */
+:is(.cov-toggle, .ob-row-line > a, .ob-techniques a, .gr-start a) {
+  position: relative;
+}
+:is(.cov-toggle, .ob-row-line > a, .ob-techniques a, .gr-start a)::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.cov-toggle::after {
+  inset: -4px -5px;
+}
+@media (max-width: 640px), (pointer: coarse) {
+  :is(.brand, .find-clear, .chip .x, .table-head button) {
+    position: relative;
+  }
+  :is(.brand, .find-clear, .chip .x, .table-head button)::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  .table-head button::after {
+    inset: -10px 0;
+  }
+  .brand::after {
+    inset: -6px;
+  }
+  :is(.ob-row-line > a, .ob-techniques a, .gr-start a)::after {
+    inset: -11px 0;
+  }
+  .cov-toggle::after {
+    inset: -12px -8px;
+  }
+  .cov-strip {
+    line-height: 1.8;
+  }
+  .gr-start li {
+    min-height: 44px;
   }
 }

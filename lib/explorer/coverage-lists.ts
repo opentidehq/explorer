@@ -122,7 +122,7 @@ const TITLES: Record<Exclude<ListName, CheckName>, string> = {
   "without-rule": "Threats with a signal and no rule",
   "no-signal": "Threats without a rule or a signal",
   detected: "Threats a rule looks for",
-  none: "Threats no objective names",
+  none: "Threats without an objective",
   objective: "Threats with an objective, no rule",
   partial: "Threats partly covered through a shared signal",
   rule: "Threats with a rule, none in production",
