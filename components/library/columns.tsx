@@ -102,17 +102,32 @@ const surface: Column = {
     ),
 };
 
-const platforms: Column = {
+/** By their logos: the names of two would take the room of the object's own. */
+const platformLogos: Column = {
   key: "platforms",
   label: "Platforms",
-  track: "minmax(0, 300px)",
-  from: 560,
+  track: "76px",
+  from: 480,
   cell: ({ facts }) => (
     <span className="lib-platforms">
       {facts.platforms.map((platform) => (
-        <span key={platform}>
+        <PlatformLogo key={platform} platform={platform} size={16} />
+      ))}
+    </span>
+  ),
+};
+
+/** The names too, once the list is wide enough for them. */
+const platformNames: Column = {
+  ...platformLogos,
+  track: "minmax(0, 320px)",
+  from: 1160,
+  cell: ({ facts }) => (
+    <span className="lib-platforms">
+      {facts.platforms.map((platform) => (
+        <span key={platform} className="cut" title={platformLabel(platform)}>
           <PlatformLogo platform={platform} size={16} decorative />
-          {platformLabel(platform)}
+          <span className="cut">{platformLabel(platform)}</span>
         </span>
       ))}
     </span>
@@ -182,21 +197,28 @@ const COLUMNS: Record<LibraryView["show"], readonly Column[]> = {
   objective: [
     linked("Threats", "threat", true),
     linked("Signals", "signal"),
-    platforms,
+    platformLogos,
     stage,
     level(LEVEL_LABELS.objective),
     changed,
   ],
   signal: [objective, stage, techniques, level(LEVEL_LABELS.signal), changed],
   rule: [
-    platforms,
+    platformLogos,
     status,
     techniques,
     stage,
     level(LEVEL_LABELS.rule),
     changed,
   ],
-  all: [type, stage, techniques, platforms, level(LEVEL_LABELS.all), changed],
+  all: [
+    type,
+    stage,
+    techniques,
+    platformLogos,
+    level(LEVEL_LABELS.all),
+    changed,
+  ],
 };
 
 /** The columns that fit, without the one the headings already say. */
@@ -204,8 +226,14 @@ export function columnsFor(
   { show, group }: Pick<LibraryView, "show" | "group">,
   width: number,
 ): Column[] {
-  return COLUMNS[show].filter(
-    ({ key, from }) =>
-      width >= from && (key !== group || group === "criticality"),
-  );
+  return COLUMNS[show]
+    .map((column) =>
+      column === platformLogos && width >= platformNames.from
+        ? platformNames
+        : column,
+    )
+    .filter(
+      ({ key, from }) =>
+        width >= from && (key !== group || group === "criticality"),
+    );
 }

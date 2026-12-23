@@ -13,6 +13,7 @@ import {
   useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { GraphIcon, ListIcon, MapIcon } from "@/components/shell/icons";
+import { Tabs } from "@/components/ui/tabs";
 import { DETECTIONS, type Detection } from "@/lib/explorer/detection";
 import {
   DETECTION_HEADINGS,
@@ -38,7 +39,7 @@ export function tabLabel(show: LibraryView["show"]): string {
 
 const HINTS: Record<Detection, string> = {
   none: "No objective covers these",
-  objective: "An objective says what to look for, and no rule looks for it",
+  objective: "An objective covers these, no rule yet",
   rule: "A rule looks for these",
 };
 
@@ -112,7 +113,7 @@ export function LibraryToolbar({
   return (
     <div className="toolbar" role="group" aria-label="What the list shows">
       <div className="toolbar-row">
-        <nav className="tabs" aria-label="Types">
+        <Tabs label="Types">
           {TABS.map((show) => (
             <RouteLink
               key={show}
@@ -123,7 +124,7 @@ export function LibraryToolbar({
               <span className="n">{counts[show].toLocaleString("en")}</span>
             </RouteLink>
           ))}
-        </nav>
+        </Tabs>
         <span className="spacer" />
         <div className="seg" role="group" aria-label="Layout">
           {LAYOUTS.map(([layout, label, Icon]) => (

@@ -298,7 +298,7 @@ describe("the whole library", () => {
     await tap(
       within(
         screen.getByRole("group", { name: "What the colours mean" }),
-      ).getByRole("button", { name: "Not detected" }),
+      ).getByRole("button", { name: "No objective" }),
     );
     await isAt("detection%3Anone");
   });

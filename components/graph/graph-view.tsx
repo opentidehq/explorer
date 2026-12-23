@@ -414,7 +414,6 @@ export function GraphView({ view }: { view: View }) {
 
   return (
     <div className="fill gr">
-      <h1 className="vh">Graph</h1>
       <GraphToolbar
         view={view}
         at={at}

@@ -2,7 +2,7 @@ import type { Detection } from "@/lib/explorer/detection";
 
 /** What each mark says, short enough for a button and whole enough for a screen reader. */
 export const DETECTION_LABELS: Record<Detection, string> = {
-  none: "Not detected",
+  none: "No objective",
   objective: "Objective, no rule",
   rule: "Has a rule",
 };

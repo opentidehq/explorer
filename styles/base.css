@@ -5,6 +5,8 @@
   --bg: #fff;
   --ink: #001489;
   --mut: #4051a3;
+  /* A zero, or what is off: it stands back and can still be read. */
+  --faint: #5a69b0;
   --line: #d3dbf5;
   --hair: #e6ebfa;
   --wash: #edf1fd;
@@ -305,6 +307,15 @@ kbd {
   flex: none;
   display: inline-block;
   object-fit: contain;
+}
+/* On blue, logos drawn in blue or black stand on white. */
+.tr[aria-current] .logo,
+.tr:has([aria-current="true"]) .logo,
+[aria-selected="true"] .logo,
+.seg > [aria-pressed="true"] .logo {
+  border-radius: 2px;
+  background: #fff;
+  outline: 2px solid #fff;
 }
 .nologo {
   font-size: 13px;

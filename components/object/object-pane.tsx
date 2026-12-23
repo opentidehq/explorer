@@ -197,24 +197,24 @@ function State({ summary }: Pick<ObjectProps, "summary">) {
     ...new Set(rules.flatMap((rule) => summaries.get(rule)?.platforms ?? [])),
   ];
   const words = {
-    none: "Nothing watches for this yet",
+    none: "No objective covers it yet",
     objective:
       type === "threat"
-        ? "An objective watches for it, no rule yet"
+        ? "An objective covers it, no rule yet"
         : "No rule looks for it yet",
     rule:
       type === "objective"
         ? "Rules look for it"
         : type === "signal"
           ? "A rule looks for it"
-          : "Detected by a rule",
+          : "A rule looks for it",
   }[state];
   return (
     <p className="ob-state" data-state={state}>
       <DetectionMark state={state} decorative />
       {state === "rule" && rules.length > 1 && type !== "signal"
         ? type === "threat"
-          ? `Detected by ${rules.length} rules`
+          ? `${rules.length} rules look for it`
           : `${rules.length} rules look for it`
         : words}
       {state === "rule" ? <Platforms platforms={platforms} /> : null}

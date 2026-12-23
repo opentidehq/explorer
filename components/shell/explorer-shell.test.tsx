@@ -128,7 +128,7 @@ describe("the frame", () => {
     (await screen.findByText(`Opened ${AXIOS}`)).focus();
     await press("j");
     await screen.findByText(`Opened ${POWERSHELL}`);
-    expect(document.activeElement).toBe(pane());
+    expect(document.activeElement).toBe(document.getElementById("pane"));
   });
 });
 

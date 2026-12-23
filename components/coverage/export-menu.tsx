@@ -1,7 +1,7 @@
 "use client";
 
 import { useCopy } from "@/components/shell/explorer-state";
-import { DownIcon } from "@/components/shell/icons";
+import { ExportIcon } from "@/components/shell/icons";
 import { Popover } from "@/components/shell/popover";
 import { toCsv, type CsvValue } from "@/lib/explorer/coverage-csv";
 
@@ -43,7 +43,8 @@ export function ExportMenu({
     <Popover
       button={
         <>
-          Export <DownIcon />
+          <ExportIcon />
+          <span className="lib-says">Export</span>
         </>
       }
       label="Export"

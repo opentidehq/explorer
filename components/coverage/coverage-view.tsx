@@ -4,6 +4,7 @@ import { CoverageNext } from "@/components/coverage/coverage-next";
 import { CoverageQuality } from "@/components/coverage/coverage-quality";
 import { CoverageStanding } from "@/components/coverage/coverage-standing";
 import { RouteLink, useCatalog } from "@/components/shell/explorer-state";
+import { Tabs } from "@/components/ui/tabs";
 import { usePaneSequence } from "@/components/ui/use-pane-sequence";
 import { objectList } from "@/lib/explorer/coverage-lists";
 import {
@@ -24,7 +25,7 @@ const PARTS: Record<CoveragePart, string> = {
  */
 export function CoverageView({ view }: { view: Coverage }) {
   const tabs = (
-    <nav className="tabs" aria-label="Coverage">
+    <Tabs label="Coverage">
       {COVERAGE_PARTS.map((part) => (
         <RouteLink
           key={part}
@@ -35,7 +36,7 @@ export function CoverageView({ view }: { view: Coverage }) {
           {PARTS[part]}
         </RouteLink>
       ))}
-    </nav>
+    </Tabs>
   );
   switch (view.part) {
     case "standing":

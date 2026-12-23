@@ -49,10 +49,11 @@ export function actorCounts(
 export interface ActorStanding {
   /** Techniques of the matrix that any of them uses. */
   techniques: number;
-  detected: number;
-  /** Those of the detected that a rule looks for. */
+  /** With neither an objective nor a rule. */
+  gaps: number;
+  /** With an objective, and no rule. */
+  objective: number;
   rules: number;
-  missing: number;
 }
 
 /** What the actors picked use on this matrix, against what is detected. */
@@ -60,14 +61,15 @@ export function actorStanding(
   { techniqueById }: AttackMatrixModel,
   theirs: Iterable<string>,
 ): ActorStanding {
-  const standing = { techniques: 0, detected: 0, rules: 0, missing: 0 };
+  const standing = { techniques: 0, gaps: 0, objective: 0, rules: 0 };
   for (const id of theirs) {
     const technique = techniqueById.get(id);
     if (!technique) continue;
     standing.techniques += 1;
-    if (technique.detections) standing.detected += 1;
-    else standing.missing += 1;
-    if (coverageLevel(technique) === "rule") standing.rules += 1;
+    const level = coverageLevel(technique);
+    if (level === "rule") standing.rules += 1;
+    else if (level === "described") standing.objective += 1;
+    else standing.gaps += 1;
   }
   return standing;
 }

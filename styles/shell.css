@@ -59,6 +59,10 @@
 .view {
   container: view / inline-size;
 }
+/* The pane and the line that resizes it, both placed by the window. */
+.details {
+  display: contents;
+}
 .pane {
   container: pane / inline-size;
   border-left: 1px solid var(--line);
@@ -302,6 +306,8 @@
   flex: 1;
 }
 .tabs {
+  /* Where its links are measured from. */
+  position: relative;
   flex: 0 1 auto;
   align-self: stretch;
   display: flex;
@@ -531,7 +537,7 @@ button.chip:hover {
   background: var(--wash);
 }
 .chip .x {
-  margin-right: -4px;
+  margin-right: -6px;
 }
 
 /* Nothing here, or one thing to say ------------------------------------------------------- */
@@ -749,7 +755,7 @@ dialog::backdrop {
   .window[data-open] > .view {
     visibility: hidden;
   }
-  .window[data-open] > * {
+  .window[data-open] :is(.view, .pane) {
     grid-area: 1 / 1;
   }
   .splitter {

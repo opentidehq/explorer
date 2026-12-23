@@ -126,8 +126,8 @@ export function TechniquePane({ id }: { id: string }) {
 }
 
 const DETECTED: Record<CoverageLevel, string> = {
-  gap: "Nothing detects it.",
-  described: "Its detection is described, and no rule looks for it.",
+  gap: "No objective covers it yet.",
+  described: "An objective covers it, no rule yet.",
   rule: "",
   none: "",
 };

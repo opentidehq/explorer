@@ -9,7 +9,7 @@ import {
 import { libraryName } from "@/lib/explorer/title";
 import { safeHttpUrl } from "@/lib/opentide/safe-href";
 
-const LABELS: Record<ViewName, string> = {
+export const VIEW_LABELS: Record<ViewName, string> = {
   library: "Library",
   graph: "Graph",
   attack: "ATT&CK",
@@ -24,7 +24,7 @@ export function navItems(
 ): Array<{ page: ViewName; label: string; view: View }> {
   return VIEWS.filter(
     (page) => page !== "visibility" || hasVisibility(catalog),
-  ).map((page) => ({ page, label: LABELS[page], view: viewNamed(page) }));
+  ).map((page) => ({ page, label: VIEW_LABELS[page], view: viewNamed(page) }));
 }
 
 export const SITE = "https://opentide.org";

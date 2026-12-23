@@ -187,7 +187,7 @@ const MONTH = new Intl.DateTimeFormat("en-GB", {
 });
 
 export const DETECTION_HEADINGS: Record<Detection, string> = {
-  none: "Not detected",
+  none: "No objective",
   objective: "Objective, no rule",
   rule: "Has a rule",
 };

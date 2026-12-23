@@ -57,15 +57,15 @@ describe("an actor's techniques", () => {
     expect(new Set(theirs)).toEqual(new Set(["T1547", "T1059"]));
     expect(actorStanding(model, theirs)).toEqual({
       techniques: 2,
-      detected: 2,
+      gaps: 0,
+      objective: 1,
       rules: 1,
-      missing: 0,
     });
     expect(actorStanding(model, ["T1566", "T1547", "T9999"])).toEqual({
       techniques: 2,
-      detected: 1,
+      gaps: 1,
+      objective: 0,
       rules: 1,
-      missing: 1,
     });
     expect(actorCounts(actors, ["APT29"]).get("T1547")).toBe(1);
   });

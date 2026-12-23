@@ -6,6 +6,8 @@ export interface Segment<T extends string> {
   count?: number;
   /** A colour swatch or an icon before the label. */
   mark?: ReactNode;
+  /** An icon that stands for the label where there is no room for both. */
+  icon?: ReactNode;
 }
 
 /** One choice of a few, all in sight: which matrix, which findings. */
@@ -27,10 +29,16 @@ export function Segments<T extends string>({
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          title={option.icon ? option.label : undefined}
           onClick={() => onChange(option.value)}
         >
           {option.mark}
-          {option.label}
+          {option.icon}
+          {option.icon ? (
+            <span className="lib-says">{option.label}</span>
+          ) : (
+            option.label
+          )}
           {option.count === undefined ? null : (
             <span className="n">{option.count}</span>
           )}

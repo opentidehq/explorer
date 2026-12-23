@@ -97,37 +97,44 @@ describe("the matrix", () => {
   it("shows what the library names, with how each tactic stands", () => {
     show();
     const access = tactic("Initial Access");
-    expect(within(access).getByRole("heading").textContent).toBe(
-      "Initial Access1 of 2",
-    );
     expect(
-      within(access)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("aria-label")),
-    ).toEqual([
-      "Supply Chain Compromise, not in the library",
-      "Valid Accounts, 1 threat, nothing detects it",
+      within(access).getByRole("button", {
+        name: "Initial Access 1 of 2 detected",
+      }),
+    ).toBeTruthy();
+    const links = within(access).getAllByRole("link");
+    expect(links).toEqual([
+      within(access).getByRole("link", {
+        name: "Supply Chain Compromise, not in the library",
+      }),
+      within(access).getByRole("link", {
+        name: "Valid Accounts, 1 threat, no objective",
+      }),
     ]);
     expect(screen.queryByText("Phishing")).toBeNull();
     // No threat names a mobile technique: that matrix has nothing to say.
-    expect(screen.queryByRole("button", { name: "Mobile" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Mobile" })).toBeNull();
   });
 
   it("folds sub-techniques into their technique, and unfolds them", () => {
     show();
     const access = tactic("Initial Access");
     const toggle = within(access).getByRole("button", {
-      name: "1 sub-technique of Supply Chain Compromise, 0 gaps",
+      name: "1 sub-technique of Supply Chain Compromise, 0 without an objective",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(
-      within(access)
-        .getByRole("link", { name: /^Compromise Software/ })
-        .getAttribute("aria-label"),
-    ).toContain("a rule looks for it");
-    press("Sub-techniques");
-    press("Sub-techniques");
+      within(access).getByRole("link", { name: /^Compromise Software/ })
+        .textContent,
+    ).toContain("has a rule");
+    press("Display");
+    const all = screen.getByRole("menuitemcheckbox", {
+      name: "Show all sub-techniques",
+    });
+    fireEvent.click(all);
+    expect(all.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(all);
     expect(
       within(access).queryByRole("link", { name: /^Compromise Software/ }),
     ).toBeNull();
@@ -135,7 +142,7 @@ describe("the matrix", () => {
 
   it("narrows to the gaps, and to a search", () => {
     show();
-    press(/^Gaps/);
+    press(/^No objective/);
     expect(screen.queryByText(/Supply Chain/)).toBeNull();
     press(/^All/);
     expect(screen.getByRole("link", { name: /^Phishing/ })).toBeTruthy();
@@ -272,16 +279,12 @@ const cell = (name: RegExp) => screen.getAllByRole("link", { name })[0]!;
 describe("what the matrix is held against", () => {
   it("counts the rules of one platform alone, by address", () => {
     coverage("/attack/");
-    expect(cell(/^Autostart/).getAttribute("aria-label")).toContain(
-      "a rule looks for it",
-    );
+    expect(cell(/^Autostart/).textContent).toContain("has a rule");
     fireEvent.change(screen.getByRole("combobox", { name: "Rules on" }), {
       target: { value: "sentinel" },
     });
     expect(address()).toBe("/attack/?platform=sentinel");
-    expect(cell(/^Autostart/).getAttribute("aria-label")).not.toContain(
-      "a rule looks for it",
-    );
+    expect(cell(/^Autostart/).textContent).not.toContain("has a rule");
   });
 
   it("holds an actor's techniques against what is detected", () => {
@@ -294,12 +297,13 @@ describe("what the matrix is held against", () => {
 
   it("colours by a count, and keeps that in the address", () => {
     coverage("/attack/");
-    fireEvent.change(screen.getByRole("combobox", { name: "Colour by" }), {
-      target: { value: "threats" },
-    });
+    press("Display");
+    fireEvent.click(
+      screen.getByRole("menuitemradio", { name: "Number of threats" }),
+    );
     expect(address()).toBe("/attack/?colour=threats");
     expect(cell(/^Autostart/).parentElement!.textContent).toBe(
-      "AutostartT15472",
+      "AutostartAutostart, 2 threats, has a rule, 2 threatsT15472",
     );
   });
 });

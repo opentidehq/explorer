@@ -48,9 +48,9 @@ export interface SubTechniques {
 }
 
 const LEVEL_WORDS: Record<CoverageLevel, string> = {
-  gap: "nothing detects it",
-  described: "detection described, no rule",
-  rule: "a rule looks for it",
+  gap: "no objective",
+  described: "objective, no rule",
+  rule: "has a rule",
   none: "not in the library",
 };
 
@@ -351,6 +351,29 @@ function reveal(grid: HTMLElement, cell: HTMLElement): void {
   else if (right > 0) grid.scrollLeft += right;
 }
 
+/**
+ * A name that breaks well, for the eye, and what is said of it: some screen readers stop at a
+ * soft hyphen.
+ */
+function SaidName({
+  name,
+  said = name,
+  className,
+}: {
+  name: string;
+  said?: string;
+  className?: string;
+}) {
+  return (
+    <>
+      <span className={className} aria-hidden="true">
+        {hyphenated(name)}
+      </span>
+      <span className="vh">{said}</span>
+    </>
+  );
+}
+
 function TacticHead({
   column: { label, standing },
   onOpen,
@@ -358,21 +381,24 @@ function TacticHead({
   column: TacticColumn;
   onOpen: () => void;
 }) {
-  const { used, detected, gaps } = standing;
+  const { used, detected, objective, gaps } = standing;
   return (
     <h2 className="cov-head">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={
-          used
-            ? `${label} ${detected} of ${used} detected`
-            : `${label} not used`
-        }
-        title={`${label}: ${detected} of ${used} detected, ${plural(gaps, "gap")}. Show as a list`}
+        title={`${label}: a rule looks for ${detected} of ${used} techniques used, ${objective} more have an objective, ${gaps} have neither. Show as a list`}
       >
-        <span className="cov-tactic">{hyphenated(label)}</span>
-        <span className="cov-count">
+        <SaidName
+          name={label}
+          said={
+            used
+              ? `${label} ${detected} of ${used} detected`
+              : `${label} not used`
+          }
+          className="cov-tactic"
+        />
+        <span className="cov-count" aria-hidden="true">
           {used ? (
             <>
               <b>{detected}</b> of {used}
@@ -383,6 +409,7 @@ function TacticHead({
         </span>
         <span className="cov-bar" aria-hidden="true">
           {detected ? <i style={{ flexGrow: detected }} /> : null}
+          {objective ? <b style={{ flexGrow: objective }} /> : null}
           {gaps ? <s style={{ flexGrow: gaps }} /> : null}
         </span>
       </button>
@@ -449,11 +476,9 @@ const Cell = memo(function Cell({
         data-technique={id}
         tabIndex={tabStop ? 0 : -1}
         aria-current={current ? "true" : undefined}
-        // Without the soft hyphens, which some screen readers stop at.
-        aria-label={`${name}, ${standing}`}
         title={`${id} ${technique.name}: ${standing}`}
       >
-        {hyphenated(name)}
+        <SaidName name={name} said={`${name}, ${standing}`} />
       </a>
       <span className="cov-foot">
         <code>{id}</code>
@@ -489,7 +514,7 @@ function SubsToggle({
   onTurn: (() => void) | null;
 }) {
   const gaps = subs.filter((sub) => coverageLevel(sub) === "gap").length;
-  const label = `${plural(subs.length, "sub-technique")} of ${head.name}, ${plural(gaps, "gap")}`;
+  const label = `${plural(subs.length, "sub-technique")} of ${head.name}, ${gaps} without an objective`;
   return (
     <button
       type="button"
@@ -559,14 +584,15 @@ function Legend({
         <span className="cov-key" data-level="gap" data-weight="1" />
         <span className="cov-key" data-level="gap" data-weight="2" />
         <span className="cov-key" data-level="gap" data-weight="3" />
-        Gap: used by 1, 2 or 3, or more threats, detected by nothing
+        No objective: used by 1, 2 or 3, or more threats
       </li>
       <li>
         <span className="cov-key" data-level="described" />
-        An objective describes its detection
+        Objective, no rule
       </li>
       <li>
-        <span className="cov-key" data-level="rule" />A rule looks for it
+        <span className="cov-key" data-level="rule" />
+        Has a rule
       </li>
       <li>
         <span className="cov-key" data-level="none" />

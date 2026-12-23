@@ -41,7 +41,7 @@ const FACTOR_FACTS: Record<Factor, string> = {
   criticality: "How high it stands among the levels of criticality",
   chain: "How many other threats are chained to it, before or after it",
   actors: "How many actors use it",
-  techniques: "How many of its techniques nothing in the library detects",
+  techniques: "How many of its techniques have no objective and no rule",
   data: "How many of its signals have their data; partial data counts half, and a threat without a signal gets nothing",
 };
 
@@ -53,9 +53,6 @@ const SHOW_LABELS: Record<NextShow, string> = {
 
 /** One decimal where it says something: `7.5`, `10`. */
 const points = (value: number) => String(Math.round(value * 10) / 10);
-
-const LIST = new Intl.ListFormat("en", { type: "conjunction" });
-const list = (words: string[]) => LIST.format(words);
 
 function nextColumns(
   known: readonly Factor[],
@@ -224,7 +221,7 @@ export function CoverageNext({
         </div>
         <p className="cvg-note">
           {on.length
-            ? `The score is the sum of ${list(on.map((factor) => FACTOR_LABELS[factor].toLowerCase()))}, each 0 to ${POINTS} points: ${POINTS} for the most any threat of this library has, the rest in proportion.${on.includes("data") ? " Partial data counts half." : ""}`
+            ? `The score adds up to ${POINTS} points from each, ${POINTS} for the most any threat here has.${on.includes("data") ? " Partial data counts half." : ""}`
             : "Nothing counts, so every score is 0."}
         </p>
       </div>

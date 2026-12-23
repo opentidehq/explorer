@@ -2,13 +2,9 @@
 
 import { LEVEL_LABELS } from "@/components/library/columns";
 import { useExplorerActions } from "@/components/shell/explorer-state";
-import {
-  CheckIcon,
-  DisplayIcon,
-  DownIcon,
-  UpIcon,
-} from "@/components/shell/icons";
+import { DisplayIcon, DownIcon, UpIcon } from "@/components/shell/icons";
 import { Popover } from "@/components/shell/popover";
+import { Choice } from "@/components/ui/choice";
 import { FIRST_DESCENDING } from "@/lib/explorer/library";
 import {
   GROUPS,
@@ -54,33 +50,6 @@ function sortLabel(key: SortKey, show: LibraryView["show"]): string {
     case "changed":
       return "Last change";
   }
-}
-
-function Choice({
-  on,
-  label,
-  mark,
-  onPick,
-}: {
-  on: boolean;
-  label: string;
-  mark?: React.ReactNode;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={on}
-      data-autofocus={on ? "" : undefined}
-      className="menu-item"
-      onClick={onPick}
-    >
-      <span className="lib-check">{on ? <CheckIcon /> : null}</span>
-      {label}
-      {on && mark ? <span className="note">{mark}</span> : null}
-    </button>
-  );
 }
 
 /** How the list is grouped and ordered, and how far a search reaches. */

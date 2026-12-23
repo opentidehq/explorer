@@ -13,6 +13,7 @@ import {
   useExplorer,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
+import { Tabs } from "@/components/ui/tabs";
 import { TlpBadge } from "@/components/visibility/tlp-badge";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { useOpenKey } from "@/components/ui/pane-parts";
@@ -208,7 +209,7 @@ export function VisibilityView({ view }: { view: Visibility }) {
       : [];
   });
   const tabs = (
-    <nav className="tabs" aria-label="Visibility">
+    <Tabs label="Visibility">
       {parts.map((name) => (
         <RouteLink
           key={name}
@@ -218,7 +219,7 @@ export function VisibilityView({ view }: { view: Visibility }) {
           {PARTS[name]}
         </RouteLink>
       ))}
-    </nav>
+    </Tabs>
   );
   switch (part) {
     case "sources":

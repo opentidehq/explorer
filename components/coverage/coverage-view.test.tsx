@@ -107,7 +107,7 @@ describe("what next", () => {
     expect(names()[0]).toBe("Delta");
     expect(address()).toBe("/coverage/?part=next&off=chain%2Cactors%2Cdata");
     expect(
-      screen.getByText(/^The score is the sum of criticality and open techn/),
+      screen.getByText(/^The score adds up to 10 points from each/),
     ).toBeTruthy();
   });
 });

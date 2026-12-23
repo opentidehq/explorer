@@ -754,6 +754,7 @@
   color: var(--ink);
 }
 .gr-start .n {
+  flex: none;
   margin-left: auto;
 }
 

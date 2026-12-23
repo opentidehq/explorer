@@ -87,7 +87,7 @@ export function GroupTitle({
 }
 
 const MISSING: Partial<Record<AroundRole, string>> = {
-  objective: "Nothing watches for it",
+  objective: "No objective covers it",
   rule: "No rule looks for it",
 };
 

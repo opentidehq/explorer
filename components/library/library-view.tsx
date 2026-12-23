@@ -89,7 +89,6 @@ export function LibraryView({ view: asked }: { view: LibraryViewState }) {
 
   return (
     <div className="fill lib">
-      <h1 className="vh">Library</h1>
       <LibraryToolbar view={asked} counts={result.counts} />
       {!groups.length ? (
         <Empty view={view} counts={result.counts} />
