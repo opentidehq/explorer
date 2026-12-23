@@ -235,6 +235,7 @@ pre ::selection {
 }
 /* One of a few: every choice in sight. */
 .seg {
+  flex: none;
   display: inline-flex;
   border: 1px solid var(--line);
   border-radius: var(--s);
@@ -254,6 +255,9 @@ pre ::selection {
 }
 .seg > * + * {
   border-left: 1px solid var(--line);
+}
+.seg svg {
+  flex: none;
 }
 .seg > :hover {
   background: var(--wash);

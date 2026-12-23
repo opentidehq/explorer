@@ -2,7 +2,12 @@
 
 import { LEVEL_LABELS } from "@/components/library/columns";
 import { useExplorerActions } from "@/components/shell/explorer-state";
-import { CheckIcon, DownIcon, UpIcon } from "@/components/shell/icons";
+import {
+  CheckIcon,
+  DisplayIcon,
+  DownIcon,
+  UpIcon,
+} from "@/components/shell/icons";
 import { Popover } from "@/components/shell/popover";
 import { FIRST_DESCENDING } from "@/lib/explorer/library";
 import {
@@ -89,10 +94,11 @@ export function DisplayMenu({ view }: { view: LibraryView }) {
     <Popover
       button={
         <>
-          Display
-          <DownIcon />
+          <DisplayIcon />
+          <span className="lib-says">Display</span>
         </>
       }
+      buttonLabel="Display"
       label="Display"
       className="lib-display"
     >
