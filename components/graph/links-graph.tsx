@@ -1,9 +1,10 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Extras, ownLink, useAround } from "@/components/graph/around-view";
 import { drawLinks, STROKES } from "@/components/graph/draw";
-import { nameOf, wordsFrom } from "@/components/graph/link-note";
+import { wordsFrom } from "@/components/graph/link-note";
 import { cardHeight, ObjectCard } from "@/components/graph/object-card";
 import { useMeasure, useRoom } from "@/components/graph/use-measure";
 import {

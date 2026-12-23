@@ -2,7 +2,7 @@
 
 import { DetectionMark, DETECTION_LABELS } from "@/components/detection-mark";
 import { useCatalog } from "@/components/shell/explorer-state";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import { detectionOf } from "@/lib/explorer/detection";
 import {
   linkNotes,
@@ -12,10 +12,6 @@ import {
 } from "@/lib/graph/relations";
 import { getType } from "@/lib/opentide/graph";
 import { TYPE_LABELS } from "@/lib/opentide/type-names";
-
-export function nameOf({ summaries }: Catalog, id: string): string {
-  return summaries.get(id)?.name || id;
-}
 
 /** `precedes`, `is a form of and precedes`: the link read from one of its ends. */
 export function wordsFrom(

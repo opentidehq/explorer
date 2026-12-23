@@ -189,6 +189,17 @@ export function CardStage({
     stage.repaint();
   };
 
+  /** What is followed, in sight; null where nothing is, or before the stage is measured. */
+  const followedView = () => {
+    const boxes = (scene.follow ?? []).flatMap(
+      (id) => scene.boxes.get(id) ?? [],
+    );
+    const own = scene.boxes.get(scene.centre);
+    return boxes.length && own && size.width
+      ? legible(boundsOf(boxes), own, size, LEAST_FOLLOWED)
+      : null;
+  };
+
   useLayoutEffect(() => {
     if (!size.width) return;
     const { boxes, bounds, centre, key, hold, origin } = scene;
@@ -198,7 +209,9 @@ export function CardStage({
     const home = () => legible(bounds, own, size, LEAST);
     if (!before) {
       drawn.current = boxes;
-      stage.show(home());
+      const followed = followedView();
+      if (followed) stage.goTo(followed, true);
+      else stage.show(home());
       return;
     }
     if (before.scene === scene) {
@@ -286,12 +299,8 @@ export function CardStage({
 
   const follow = scene.follow?.join() ?? "";
   useEffect(() => {
-    const boxes = (scene.follow ?? []).flatMap(
-      (id) => scene.boxes.get(id) ?? [],
-    );
-    const own = scene.boxes.get(scene.centre);
-    if (!boxes.length || !own || !size.width) return;
-    stage.goTo(legible(boundsOf(boxes), own, size, LEAST_FOLLOWED));
+    const followed = followedView();
+    if (followed) stage.goTo(followed);
     // Only when another one is followed: after that the reader may look elsewhere.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [follow]);

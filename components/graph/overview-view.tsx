@@ -14,7 +14,7 @@ import {
   STROKES,
   type DrawnLink,
 } from "@/components/graph/draw";
-import { LinkWords, nameOf, ObjectNote } from "@/components/graph/link-note";
+import { LinkWords, ObjectNote } from "@/components/graph/link-note";
 import { drawMinimap, Minimap } from "@/components/graph/minimap";
 import { StageControls } from "@/components/graph/stage-controls";
 import { useMeasure, type Measure } from "@/components/graph/use-measure";
@@ -26,7 +26,7 @@ import {
   useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { NARROW, useMedia } from "@/components/shell/use-media";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import { detectionOf } from "@/lib/explorer/detection";
 import { openObject, type GraphView } from "@/lib/explorer/route";
 import { countLabel, type LibraryPaths } from "@/lib/graph/analysis";

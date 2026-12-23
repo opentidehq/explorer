@@ -1,8 +1,8 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { useMemo, useState, type ReactNode } from "react";
 import { DetectionMark } from "@/components/detection-mark";
-import { nameOf } from "@/components/graph/link-note";
 import { useCatalog } from "@/components/shell/explorer-state";
 import { Popover } from "@/components/shell/popover";
 import { detectionOf } from "@/lib/explorer/detection";

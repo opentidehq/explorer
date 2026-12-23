@@ -1,9 +1,10 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DetectionMark } from "@/components/detection-mark";
 import { GroupTitle } from "@/components/graph/around-view";
-import { nameOf, wordsFrom } from "@/components/graph/link-note";
+import { wordsFrom } from "@/components/graph/link-note";
 import { isPath, MOST_LISTED, type Paths } from "@/components/graph/paths-view";
 import {
   ObjectLink,
@@ -11,7 +12,7 @@ import {
   useCatalog,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
-import { plural } from "@/components/ui/plural";
+import { plural, percent } from "@/lib/explorer/numbers";
 import { detectionOf } from "@/lib/explorer/detection";
 import { graphView, shortId, type GraphView } from "@/lib/explorer/route";
 import { countLabel, type LibraryPaths } from "@/lib/graph/analysis";
@@ -129,10 +130,6 @@ function BestPlaces({
     [order, caught, from, to],
   );
   if (!places.length) return null;
-  const share = (n: number) => {
-    const percent = (100 * n) / open;
-    return percent > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`;
-  };
   return (
     <Section title={`Where ${catcher(view)} would catch most`}>
       <p className="gr-why">
@@ -151,7 +148,7 @@ function BestPlaces({
               className="n"
               title={`${countLabel(adds)} more paths. With all lines up to this one, ${countLabel(open - leaves)} of ${countLabel(open)} are caught.`}
             >
-              {share(open - leaves)}
+              {percent(open - leaves, open)}
             </span>
           </li>
         ))}
@@ -450,7 +447,11 @@ export function PathsPanel({
     );
   const step = (by: 1 | -1) => {
     const index = list.findIndex((path) => isPath(path, view.nodes));
-    const next = list[(index + by + list.length) % list.length];
+    // With none followed, the first is next and the last is previous.
+    const next =
+      index < 0
+        ? list.at(by > 0 ? 0 : -1)
+        : list.at((index + by) % list.length);
     if (next) follow(next);
   };
   return (

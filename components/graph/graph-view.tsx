@@ -1,5 +1,6 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import {
   useDeferredValue,
   useEffect,
@@ -9,7 +10,6 @@ import {
 } from "react";
 import { DetectionMark } from "@/components/detection-mark";
 import { AroundView, useAround } from "@/components/graph/around-view";
-import { nameOf } from "@/components/graph/link-note";
 import { OverviewView } from "@/components/graph/overview-view";
 import {
   AroundPanel,
@@ -193,8 +193,6 @@ export function GraphView({ view }: { view: View }) {
   const [cluster, setCluster] = useState<{ cluster: OverviewCluster } | null>(
     null,
   );
-  const [shownBy, setShownBy] = useState<readonly string[] | null>(null);
-  const highlight = useMemo(() => shownBy && new Set(shownBy), [shownBy]);
 
   const matches = useMatches(view.query);
   const kinds = useKinds();
@@ -210,6 +208,19 @@ export function GraphView({ view }: { view: View }) {
   const at =
     view.mode === "paths" ? resolve(view.at) : (open ?? resolve(view.at));
   const to = resolve(view.to);
+  // A row of the panel lights what it names, for as long as that panel is there: one that
+  // goes from under the pointer never says that the pointer left.
+  const place = panel ? `${view.mode} ${at} ${to}` : null;
+  const [shownBy, setShownBy] = useState<{
+    ids: readonly string[] | null;
+    place: string | null;
+  } | null>(null);
+  const highlight = useMemo(
+    () =>
+      shownBy?.ids && shownBy.place === place ? new Set(shownBy.ids) : null,
+    [shownBy, place],
+  );
+  const onPoint = (ids: readonly string[] | null) => setShownBy({ ids, place });
   const trail = useTrail(view.mode === "around" ? at : null);
 
   // The paths of what is not a threat are those of the threats it is there for.
@@ -256,7 +267,7 @@ export function GraphView({ view }: { view: View }) {
                   paths={paths}
                   matches={matches}
                   onCluster={(next) => setCluster({ cluster: next })}
-                  onPoint={setShownBy}
+                  onPoint={onPoint}
                 />,
                 "The graph in words",
               )
@@ -332,7 +343,7 @@ export function GraphView({ view }: { view: View }) {
           panel={panel}
           matches={matches}
           highlight={highlight}
-          onPoint={setShownBy}
+          onPoint={onPoint}
           onPick={(id) =>
             navigate({ view: { ...view, at: id, nodes: [] }, open: null })
           }
@@ -396,7 +407,7 @@ export function GraphView({ view }: { view: View }) {
       <>
         {panel
           ? panelOf(
-              <PathsPanel view={view} paths={shown} onPoint={setShownBy} />,
+              <PathsPanel view={view} paths={shown} onPoint={onPoint} />,
               "The paths in words",
             )
           : null}

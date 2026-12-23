@@ -15,12 +15,12 @@ import {
   PASSED,
   type Stroke,
 } from "@/components/graph/draw";
-import { LinkWords, nameOf, ObjectNote } from "@/components/graph/link-note";
+import { LinkWords, ObjectNote } from "@/components/graph/link-note";
 import { cardHeight, ObjectCard } from "@/components/graph/object-card";
 import { useMeasure, useRoom } from "@/components/graph/use-measure";
 import { useCatalog } from "@/components/shell/explorer-state";
-import { plural } from "@/components/ui/plural";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { plural } from "@/lib/explorer/numbers";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import { shortId, type GraphView } from "@/lib/explorer/route";
 import {
   countLabel,

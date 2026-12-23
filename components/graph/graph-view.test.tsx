@@ -57,6 +57,7 @@ const inWords = async (name: string) => {
 };
 const isDrawn = (all: string) =>
   waitFor(() => expect(names().join(" ")).toBe(all));
+const lit = () => document.querySelectorAll(".gr-box[data-lit]").length;
 const paths = (query: string) => `/graph/?as=paths&${query}`;
 const around = (name: string) => `/graph/?as=around&at=${idOf(name)}`;
 
@@ -211,6 +212,51 @@ describe("attack paths", () => {
     ).toEqual(["t1", "t2", "t3", "t4"]);
   });
 
+  it("are stepped through from either end", async () => {
+    openWindow(library(), paths(`at=${idOf("t1")}&to=${idOf("t4")}`));
+    await drawing("Attack paths from t1 to t4");
+    const words = await inWords("The paths in words");
+    const followed = () =>
+      within(words)
+        .getAllByRole("button", { name: /steps?/ })
+        .findIndex((button) => button.getAttribute("aria-expanded") === "true");
+    // With none followed yet, the one before is the last.
+    await tap(within(words).getByRole("button", { name: "Previous" }));
+    expect(followed()).toBe(1);
+    await tap(within(words).getByRole("button", { name: "Next" }));
+    expect(followed()).toBe(0);
+  });
+
+  it("are in sight at once when the address follows a long one", async () => {
+    const threats = Array.from({ length: 9 }, (_, i) => `t${i + 1}`);
+    const chain = threats.slice(1).map((name, i) => `${threats[i]} > ${name}`);
+    const nodes = threats.map((name) => shortId(idOf(name))).join(".");
+    openWindow(
+      chained(threats, chain),
+      paths(`at=${idOf("t1")}&to=${idOf("t9")}&nodes=${nodes}`),
+    );
+    await drawing("Attack paths from t1 to t9");
+    // Smaller than what is only opened: the whole path fits.
+    const world = document.querySelector<HTMLElement>(".gr-world")!;
+    const [, scale] = /scale\(([\d.]+)\)/.exec(world.style.transform)!;
+    expect(Number(scale)).toBeLessThan(0.86);
+  });
+
+  it("stand out while the panel names them, and no longer than that", async () => {
+    openWindow(library(), paths(`at=${idOf("t1")}&to=${idOf("t4")}`));
+    await drawing("Attack paths from t1 to t4");
+    await isDrawn("t1 t2 t3 t4");
+    const words = await inWords("The paths in words");
+    const [first] = within(words).getAllByRole("button", { name: /steps?/ });
+    await act(async () => {
+      fireEvent.pointerEnter(first!);
+    });
+    expect(lit()).toBeGreaterThan(0);
+    // The panel goes from under the pointer.
+    await press("l", document.body);
+    expect(lit()).toBe(0);
+  });
+
   it("run between two threats, and say when there are none", async () => {
     openWindow(library(), paths(`at=${idOf("t1")}&to=${idOf("t4")}`));
     await drawing("Attack paths from t1 to t4");
@@ -335,6 +381,37 @@ describe("the ways into the graph", () => {
       expect(address()).toMatch(/^\/graph\/\?q=t3/);
     },
   );
+});
+
+const at = (x: number) => ({ clientX: x, clientY: 0, pointerId: 1 });
+const stage = () => document.querySelector(".gr-stage")!;
+
+describe("a drag of the drawing", () => {
+  it("ends when the mouse was let go outside it", async () => {
+    openWindow(library(), around("t2"));
+    await isDrawn("t1 t2 t3 t5");
+    const mouse = { pointerType: "mouse", button: 0 };
+    fireEvent.pointerDown(card("t3"), { ...at(0), ...mouse, buttons: 1 });
+    fireEvent.pointerMove(stage(), { ...at(90), ...mouse, buttons: 0 });
+    expect(stage().hasAttribute("data-dragging")).toBe(false);
+    fireEvent.pointerDown(card("t3"), { ...at(0), ...mouse, buttons: 1 });
+    fireEvent.pointerMove(stage(), { ...at(90), ...mouse, buttons: 1 });
+    expect(stage().hasAttribute("data-dragging")).toBe(true);
+  });
+
+  it("leaves the Enter key alone after a finger's", async () => {
+    openWindow(library(), around("t2"));
+    await isDrawn("t1 t2 t3 t5");
+    const finger = { pointerType: "touch", button: 0, buttons: 1 };
+    fireEvent.pointerDown(card("t3"), { ...at(0), ...finger });
+    fireEvent.pointerMove(stage(), { ...at(20), ...finger });
+    fireEvent.pointerUp(stage(), { ...at(20), ...finger });
+    // Enter on a link is a click without a pointer.
+    await act(async () => {
+      fireEvent.click(card("t3"), { detail: 0 });
+    });
+    expect(await drawing("Around t3")).toBeTruthy();
+  });
 });
 
 describe("on a narrow window", () => {

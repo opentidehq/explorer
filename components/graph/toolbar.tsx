@@ -1,7 +1,7 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { Legend } from "@/components/graph/legend";
-import { nameOf } from "@/components/graph/link-note";
 import { ThreatPicker } from "@/components/graph/threat-picker";
 import {
   ObjectLink,

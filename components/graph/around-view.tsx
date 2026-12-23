@@ -9,12 +9,7 @@ import {
   type StageLink,
 } from "@/components/graph/card-stage";
 import { STROKES } from "@/components/graph/draw";
-import {
-  LinkWords,
-  nameOf,
-  ObjectNote,
-  wordsFrom,
-} from "@/components/graph/link-note";
+import { LinkWords, ObjectNote, wordsFrom } from "@/components/graph/link-note";
 import { cardHeight, ObjectCard } from "@/components/graph/object-card";
 import { useMeasure, useRoom } from "@/components/graph/use-measure";
 import {
@@ -22,7 +17,7 @@ import {
   useCatalog,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { graphView, shortId, type GraphView } from "@/lib/explorer/route";
 import { resolveObjectTechniques } from "@/lib/graph/attack-mapping";
 import { searchCatalog } from "@/lib/search/engine";
@@ -47,7 +42,7 @@ import {
   type GraphLink,
   type Relation,
 } from "@/lib/graph/relations";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import type { ObjectType } from "@/lib/opentide/types";
 
 /** A long group is cut, so that what detects a threat stands beside what comes after it. */

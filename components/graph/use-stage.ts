@@ -304,6 +304,8 @@ export function useStage({
     const onMove = (event: PointerEvent) => {
       const from = pressed.get(event.pointerId);
       if (!from) return;
+      // Let go outside, before it was a drag that is followed there.
+      if (event.pointerType === "mouse" && !event.buttons) return onUp(event);
       const to = place(event);
       if (!dragging) {
         if (Math.hypot(to.x - from.x, to.y - from.y) < TREMBLE) return;
@@ -343,6 +345,8 @@ export function useStage({
     const onClick = (event: MouseEvent) => {
       if (!dragging) return;
       dragging = false;
+      // A finger's drag ends without a click: the next may be the Enter key's.
+      if (event.detail === 0) return;
       event.preventDefault();
       event.stopPropagation();
     };
