@@ -1,5 +1,6 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { useDeferredValue, useEffect, useMemo } from "react";
 import {
   ObjectLink,
@@ -10,7 +11,7 @@ import {
 } from "@/components/shell/explorer-state";
 import { DownIcon } from "@/components/shell/icons";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { FilterBox, Segments } from "@/components/ui/segments";
 import { searchView, type View } from "@/lib/explorer/route";
 import { useStoreSlice } from "@/lib/explorer/store";
@@ -83,7 +84,7 @@ export function ChecksView({
   }, [run]);
 
   const all = useMemo(
-    () => findingRows(findings, (id) => catalog.summaries.get(id)?.name ?? id),
+    () => findingRows(findings, (id) => nameOf(catalog, id)),
     [findings, catalog],
   );
   // The severities count what the other filters leave, so none leads to an empty table.
@@ -220,6 +221,7 @@ export function ChecksView({
                 className="btn"
                 onClick={() => {
                   setText("");
+                  setSeverity(null);
                   navigate({ view: { page: "checks", code: null } });
                 }}
               >

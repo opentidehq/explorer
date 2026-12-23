@@ -153,6 +153,19 @@ describe("ChecksView", () => {
     );
   });
 
+  it("shows all again from an empty table, whatever emptied it", async () => {
+    server.answers = TWO;
+    await show();
+    await finished();
+    const all = rows().length;
+    press(/^error: Error 1/);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "nothing is called this" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /^Show all/ }));
+    expect(rows()).toHaveLength(all);
+  });
+
   it("filters by severity, by text and by code, and groups by object", async () => {
     server.answers = TWO;
     await show();
