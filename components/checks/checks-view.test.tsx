@@ -12,6 +12,7 @@ import { ChecksView } from "@/components/checks/checks-view";
 import {
   ExplorerProvider,
   useExplorer,
+  useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { buildCatalog, type Catalog } from "@/lib/explorer/catalog";
 import { hrefFor } from "@/lib/explorer/route";
@@ -67,11 +68,15 @@ function diag(code: string, severity: 1 | 2 | 3, line = 0): Diagnostic {
 function Window() {
   const { view, open } = useExplorer((s) => s.route);
   const sequence = useExplorer((s) => s.sequence);
+  const { stepTo } = useExplorerActions();
   return (
     <>
       {view.page === "checks" ? <ChecksView view={view} /> : null}
       <p data-testid="address">{hrefFor({ view, open })}</p>
       <p data-testid="sequence">{sequence.join(" ")}</p>
+      <button type="button" onClick={() => stepTo(sequence.at(-1)!)}>
+        Step on
+      </button>
     </>
   );
 }
@@ -136,6 +141,16 @@ describe("ChecksView", () => {
     ]);
     expect(screen.getByTestId("sequence").textContent).toBe(
       `${RULE_ID} ${OBJECTIVE_ID}`,
+    );
+  });
+
+  it("steps on to an object at the finding it is named for", async () => {
+    server.answers = TWO;
+    await show();
+    await finished();
+    fireEvent.click(screen.getByRole("button", { name: "Step on" }));
+    expect(address()).toBe(
+      `/objectives/${OBJECTIVE_ID}/?in=checks&tab=file&line=3`,
     );
   });
 

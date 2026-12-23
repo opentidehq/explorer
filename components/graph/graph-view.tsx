@@ -230,10 +230,13 @@ export function GraphView({ view }: { view: View }) {
     [known, followed],
   );
 
-  // J and K step through the path that is followed; elsewhere the arrows walk the drawing.
+  // J and K step through the path that is followed, or all threats on the paths; elsewhere the arrows walk the drawing.
   useEffect(
-    () => setSequence(view.mode === "paths" ? (followed?.ids ?? []) : []),
-    [setSequence, view.mode, followed],
+    () =>
+      setSequence(
+        view.mode === "paths" ? (followed?.ids ?? known?.order.ids ?? []) : [],
+      ),
+    [setSequence, view.mode, followed, known],
   );
 
   useViewKey("l", () => setPanel(!panel));

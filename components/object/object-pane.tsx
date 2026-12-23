@@ -58,7 +58,7 @@ let pressed: "previous" | "next" | null = null;
 /** The object before and after this one, in the order of the view beside it. */
 function Steps({ id }: { id: string }) {
   const sequence = useExplorer((s) => s.sequence);
-  const { openObject: open } = useExplorerActions();
+  const { stepTo } = useExplorerActions();
   const { summaries } = useCatalog();
   const ref = useRef<HTMLSpanElement>(null);
   const at = sequence.indexOf(id);
@@ -89,7 +89,7 @@ function Steps({ id }: { id: string }) {
         onClick={() => {
           if (!to) return;
           pressed = which;
-          open(to, { replace: true });
+          stepTo(to, { replace: true });
         }}
       >
         {icon}

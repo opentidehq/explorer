@@ -150,6 +150,7 @@ export function ActorStrip({
   model,
   theirs,
   picked,
+  platform,
   show,
   onPick,
   onShow,
@@ -157,11 +158,14 @@ export function ActorStrip({
   model: AttackMatrixModel;
   theirs: ReadonlySet<string>;
   picked: readonly string[];
+  /** The one platform whose rules count, by name; null when all do. */
+  platform: string | null;
   show: AttackShow;
   onPick: (actors: string[]) => void;
   onShow: (show: AttackShow) => void;
 }) {
   const { techniques, gaps, objective, rules } = actorStanding(model, theirs);
+  const on = platform ? ` on ${platform}` : "";
   const pick = (value: AttackShow, says: string) => (
     <button
       type="button"
@@ -191,8 +195,8 @@ export function ActorStrip({
         {picked.length > 1 ? "use" : "uses"}{" "}
         {pick("used", plural(techniques, "technique"))} here:{" "}
         {pick("gaps", `${gaps} without an objective`)},{" "}
-        {pick("objective", `${objective} with an objective, no rule`)},{" "}
-        {pick("rules", `${rules} with a rule`)}
+        {pick("objective", `${objective} with an objective, no rule${on}`)},{" "}
+        {pick("rules", `${rules} with a rule${on}`)}
       </span>
       <span className="mut cov-basis">
         From the threats that name {picked.length > 1 ? "them" : "it"}

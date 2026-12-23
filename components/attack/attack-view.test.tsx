@@ -291,6 +291,14 @@ describe("what the matrix is held against", () => {
     coverage("/attack/?actor=APT29");
     expect(screen.getByRole("button", { name: "2 techniques" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /1 with a rule/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Rules on" }), {
+      target: { value: "sentinel" },
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "0 with a rule on Microsoft Sentinel",
+      }),
+    ).toBeTruthy();
     // Phishing is Delta's, which names no actor.
     expect(screen.queryByRole("link", { name: /^Phishing/ })).toBeNull();
   });

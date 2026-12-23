@@ -341,6 +341,7 @@ export function AttackView({ view }: { view: Attack }) {
             model={model}
             theirs={theirs}
             picked={actors}
+            platform={platform && platformLabel(platform)}
             show={show}
             onPick={(names) => change({ actors: names })}
             onShow={(value) => change({ show: value })}

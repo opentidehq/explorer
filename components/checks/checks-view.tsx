@@ -111,10 +111,19 @@ export function ChecksView({
     [found, only, by, closed],
   );
 
-  // j and k go from object to object, in the order the table first names them.
+  // j and k go from object to object, in the order the table first names them, and open
+  // each at the finding it is named for.
   useEffect(() => {
-    const ids = rows.flatMap((row) => (row.kind === "finding" ? row.uuid : []));
-    setSequence([...new Set(ids)]);
+    const lines = new Map<string, number | null>();
+    for (const row of rows) {
+      if (row.kind === "finding" && !lines.has(row.uuid)) {
+        lines.set(row.uuid, row.line ?? null);
+      }
+    }
+    setSequence([...lines.keys()], (id) => ({
+      tab: "file",
+      line: lines.get(id) ?? null,
+    }));
   }, [rows, setSequence]);
 
   const toggle = (key: string) => {

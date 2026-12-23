@@ -443,7 +443,6 @@
 }
 .gr-panel-button {
   flex: none;
-  margin-left: -10px;
 }
 .gr-panel-button[aria-pressed="true"]:hover {
   background: var(--lift);
