@@ -38,6 +38,24 @@ const OBJECTIVE_FIELDS: FieldDefinition[] = [
     format: "attack",
   },
   {
+    path: "objective.requirements.methodology",
+    label: "Methodology",
+    format: "pills",
+    vocab: "detection.methodology",
+  },
+  {
+    path: "objective.requirements.signal.entities",
+    label: "Entities",
+    format: "pills",
+    vocab: "signal.entities",
+  },
+  {
+    path: "objective.requirements.signal.severity",
+    label: "Severity",
+    format: "pills",
+    vocab: "alert_severity",
+  },
+  {
     path: "objective.signals.entities",
     label: "Entities",
     format: "pills",
@@ -90,6 +108,29 @@ const RULE_FIELDS: FieldDefinition[] = [
     label: "Alert Severity",
     format: "pills",
     vocab: "alert_severity",
+  },
+  {
+    path: "rule.analysis.steps.searches.parameters.*",
+    label: "*",
+    format: "pills",
+    vocab: "signal.entities",
+  },
+  {
+    path: "rule.detection.*.alert_severity",
+    label: "Alert Severity",
+    format: "pills",
+    vocab: "alert_severity",
+  },
+  {
+    path: "rule.fidelity.blind_spots.mitigations",
+    label: "Mitigations",
+    format: "pills",
+    vocab: "mitigations",
+  },
+  {
+    path: "rule.mitre_attack",
+    label: "ATT&CK",
+    format: "attack",
   },
   {
     path: "severity",
