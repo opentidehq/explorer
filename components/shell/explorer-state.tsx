@@ -15,6 +15,7 @@ import {
   hrefFor,
   openObject,
   parseRoute,
+  settled,
   type ObjectTab,
   type Open,
   type Route,
@@ -139,7 +140,7 @@ function createExplorer(catalog: Catalog): ExplorerContextValue {
 
   const actions: ExplorerActions = {
     navigate(change, { replace = false } = {}) {
-      const next = { ...store.get().route, ...change };
+      const next = settled({ ...store.get().route, ...change });
       const href = hrefFor(next);
       if (replace) {
         clearTimeout(pending);

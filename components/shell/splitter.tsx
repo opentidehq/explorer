@@ -3,7 +3,9 @@
 import { useRef, useState, type RefObject } from "react";
 
 const KEY = "opentide-explorer:pane";
-const DEFAULT = 58;
+/** A list keeps to its names while something is read; a drawing needs the larger half. */
+const DEFAULTS = { page: 58, drawing: 40 };
+type Beside = keyof typeof DEFAULTS;
 const MIN = 30;
 const MAX = 75;
 const STEP = 3;
@@ -12,35 +14,48 @@ function clamp(share: number): number {
   return Math.min(MAX, Math.max(MIN, Math.round(share * 10) / 10));
 }
 
+const keyOf = (beside: Beside) =>
+  beside === "page" ? KEY : `${KEY}.${beside}`;
+
 /** Storage can be refused (a private window, a sandboxed frame): the default stands then. */
-function readShare(): number {
+function readShare(beside: Beside): number {
   try {
-    const share = Number(localStorage.getItem(KEY));
-    return share ? clamp(share) : DEFAULT;
+    const share = Number(localStorage.getItem(keyOf(beside)));
+    return share ? clamp(share) : DEFAULTS[beside];
   } catch {
-    return DEFAULT;
+    return DEFAULTS[beside];
   }
 }
 
-function writeShare(share: number): void {
+function writeShare(beside: Beside, share: number): void {
   try {
-    localStorage.setItem(KEY, String(share));
+    localStorage.setItem(keyOf(beside), String(share));
   } catch {
     // Kept for this window only.
   }
 }
 
-/** The pane's share of the window, in percent, kept from one visit to the next. */
-export function usePaneShare(): [number, (share: number) => void] {
-  const [share, setShare] = useState(readShare);
-  return [
-    share,
-    (next) => {
-      const kept = clamp(next);
-      setShare(kept);
-      writeShare(kept);
+export interface PaneShare {
+  /** In percent of the window. */
+  share: number;
+  /** Null for what it was before anyone moved it. */
+  setShare: (share: number | null) => void;
+}
+
+/** The pane's share of the window, kept from one visit to the next. */
+export function usePaneShare(beside: Beside): PaneShare {
+  const [shares, setShares] = useState(() => ({
+    page: readShare("page"),
+    drawing: readShare("drawing"),
+  }));
+  return {
+    share: shares[beside],
+    setShare(next) {
+      const kept = clamp(next ?? DEFAULTS[beside]);
+      setShares({ ...shares, [beside]: kept });
+      writeShare(beside, kept);
     },
-  ];
+  };
 }
 
 /**
@@ -53,7 +68,7 @@ export function Splitter({
   frame,
 }: {
   share: number;
-  onShare: (share: number) => void;
+  onShare: PaneShare["setShare"];
   /** The element the two sides are in. */
   frame: RefObject<HTMLElement | null>;
 }) {
@@ -92,7 +107,7 @@ export function Splitter({
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onDoubleClick={() => onShare(DEFAULT)}
+      onDoubleClick={() => onShare(null)}
       onKeyDown={(event) => {
         const to = {
           ArrowLeft: share + STEP,

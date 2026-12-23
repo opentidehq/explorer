@@ -44,6 +44,16 @@ export const DisplayIcon = () => (
     d="M4 8h9M17 8h3M4 16h3M11 16h9M13 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0"
   />
 );
+export const PlusIcon = () => <Stroke size={16} d="M12 5v14M5 12h14" />;
+export const MinusIcon = () => <Stroke size={16} d="M5 12h14" />;
+export const FitIcon = () => (
+  <Stroke size={16} d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+);
+export const SwapIcon = () => <Stroke size={16} d="M4 8h15l-4-4M20 16H5l4 4" />;
+/** One thing leads to the next: the graph. */
+export const GraphIcon = () => (
+  <Stroke d="M9 6.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM20 6.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM14.500 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM9 6.500h6M7.700 8.700l3 6.500M16.300 8.700l-3 6.500" />
+);
 export const LinkIcon = () => (
   <Stroke d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300" />
 );

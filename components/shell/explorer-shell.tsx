@@ -49,7 +49,7 @@ function ViewOf({ view }: { view: View }) {
     case "library":
       return <LibraryView view={view} />;
     case "graph":
-      return <GraphView />;
+      return <GraphView view={view} />;
     case "coverage":
       return <CoverageView />;
     case "attack":
@@ -100,8 +100,10 @@ export function ExplorerShell() {
   const windowRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLElement>(null);
   const paneRef = useRef<HTMLElement>(null);
-  const [share, setShare] = usePaneShare();
   const { view } = route;
+  const { share, setShare } = usePaneShare(
+    view.page === "graph" ? "drawing" : "page",
+  );
   // The list answers a held arrow key at once; the pane draws what the reader stops at.
   const open = useDeferredValue(route.open);
   useShortcuts();
