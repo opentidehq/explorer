@@ -52,9 +52,14 @@
 }
 
 /* The panes of a technique and of a log source --------------------------------------------- */
+/* As the object's pane: the name belongs to the row of tools over it. */
+.vp-head {
+  border-bottom: 0;
+}
 .vp-title {
-  padding: 14px var(--gut) 0;
-  font-size: 18px;
+  padding: 2px var(--gut) 0;
+  font-size: 17px;
+  font-weight: 640;
   line-height: 1.3;
   letter-spacing: -0.015em;
 }
@@ -149,6 +154,13 @@
   color: var(--mut);
   text-align: right;
 }
+/* A field's path stays on one line where there is room for it beside the name. */
+@container pane (min-width: 560px) {
+  .vp-detail {
+    flex: none;
+    max-width: 50%;
+  }
+}
 .vp-none {
   padding-top: 7px;
   color: var(--mut);
@@ -198,7 +210,8 @@
 }
 .cov-tactic {
   letter-spacing: -0.01em;
-  hyphens: auto;
+  /* The soft hyphens of `hyphenated` only: a dictionary's breaks read worse. */
+  hyphens: manual;
 }
 .cov-count {
   margin-top: auto;
@@ -243,7 +256,7 @@
   font-size: 11.5px;
   line-height: 1.22;
   letter-spacing: -0.008em;
-  hyphens: auto;
+  hyphens: manual;
 }
 .cov-link {
   text-decoration: none;

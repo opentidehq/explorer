@@ -30,7 +30,7 @@ export function PaneHead({
   const store = useExplorerStore();
   return (
     <>
-      <header className="pane-head">
+      <header className="pane-head vp-head">
         <p className="cut mut">{kind}</p>
         <span className="spacer" />
         <button

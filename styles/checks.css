@@ -100,9 +100,10 @@
 }
 @container view (max-width: 560px) {
   .chk-table {
-    --cols: minmax(0, 1fr);
+    --cols: minmax(0, 1fr) 40px;
   }
-  .chk-table :is(.td-message, .td-code, .td-line) {
+  /* The line stays: one object can have a code many times. */
+  .chk-table :is(.td-message, .td-code) {
     display: none;
   }
   .chk-acts {

@@ -324,6 +324,11 @@ function TacticHead({
       <button
         type="button"
         onClick={onOpen}
+        aria-label={
+          used
+            ? `${label} ${detected} of ${used} detected`
+            : `${label} not used`
+        }
         title={`${label}: ${detected} of ${used} detected, ${plural(gaps, "gap")}. Show as a list`}
       >
         <span className="cov-tactic">{hyphenated(label)}</span>
@@ -331,7 +336,6 @@ function TacticHead({
           {used ? (
             <>
               <b>{detected}</b> of {used}
-              <span className="vh"> detected</span>
             </>
           ) : (
             "not used"
@@ -388,10 +392,11 @@ const Cell = memo(function Cell({
         data-technique={id}
         tabIndex={tabStop ? 0 : -1}
         aria-current={current ? "true" : undefined}
+        // Without the soft hyphens, which some screen readers stop at.
+        aria-label={`${name}, ${standing}`}
         title={`${id} ${technique.name}: ${standing}`}
       >
         {hyphenated(name)}
-        <span className="vh">, {standing}</span>
       </a>
       <span className="cov-foot">
         <code>{id}</code>

@@ -97,12 +97,12 @@ describe("the matrix", () => {
     show();
     const access = tactic("Initial Access");
     expect(within(access).getByRole("heading").textContent).toBe(
-      "Initial Access1 of 2 detected",
+      "Initial Access1 of 2",
     );
     expect(
       within(access)
         .getAllByRole("link")
-        .map((link) => link.textContent),
+        .map((link) => link.getAttribute("aria-label")),
     ).toEqual([
       "Supply Chain Compromise, not in the library",
       "Valid Accounts, 1 threat, nothing detects it",
@@ -121,8 +121,9 @@ describe("the matrix", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(
-      within(access).getByRole("link", { name: /^Compromise Software/ })
-        .textContent,
+      within(access)
+        .getByRole("link", { name: /^Compromise Software/ })
+        .getAttribute("aria-label"),
     ).toContain("a rule looks for it");
     press("Sub-techniques");
     press("Sub-techniques");
