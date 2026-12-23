@@ -23,16 +23,27 @@ export type Layout = (typeof LAYOUTS)[number];
 export const GROUPS = [
   "stage",
   "tactic",
+  "objective",
   "detection",
   "criticality",
   "surface",
   "changed",
+  "type",
   "none",
 ] as const;
 export type Group = (typeof GROUPS)[number];
 
-/** The list's columns that sort it. */
-export const SORTS = ["name", "detection", "criticality", "changed"] as const;
+/**
+ * What the library is ordered by. `best`: by name, and while words are searched the closest
+ * match first, in one list without headings.
+ */
+export const SORTS = [
+  "best",
+  "name",
+  "detection",
+  "criticality",
+  "changed",
+] as const;
 export type SortKey = (typeof SORTS)[number];
 export interface Sort {
   key: SortKey;
@@ -89,7 +100,7 @@ export const LIBRARY: LibraryView = {
   show: "threat",
   layout: "list",
   group: "stage",
-  sort: { key: "name", descending: false },
+  sort: { key: "best", descending: false },
 };
 
 export function openObject(
