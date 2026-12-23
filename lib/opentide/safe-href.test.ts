@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { safeHttpUrl, safeMarkdownHref } from "@/lib/opentide/safe-href";
+import {
+  encodePath,
+  safeHttpUrl,
+  safeMarkdownHref,
+} from "@/lib/opentide/safe-href";
 
 describe("safeHttpUrl", () => {
   it("keeps absolute web URLs", () => {
@@ -30,5 +34,14 @@ describe("safeMarkdownHref", () => {
   it("drops scriptable and protocol-relative links", () => {
     expect(safeMarkdownHref("javascript:alert(1)")).toBeNull();
     expect(safeMarkdownHref("//evil.example")).toBeNull();
+  });
+});
+
+describe("encodePath", () => {
+  it("encodes each part, and never throws on broken text", () => {
+    expect(encodePath("objects/my rule?.yaml")).toBe(
+      "objects/my%20rule%3F.yaml",
+    );
+    expect(encodePath("a\uD800/\u{1F600}")).toBe("a%EF%BF%BD/%F0%9F%98%80");
   });
 });

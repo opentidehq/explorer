@@ -246,7 +246,7 @@ export function Rail({
             </SectionLabel>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {overview.platforms.map((platform) => {
-                const value = platform.name.replace(/_/g, " ");
+                const value = platform.name;
                 return (
                   <FacetChip
                     key={platform.name}

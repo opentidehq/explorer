@@ -5,6 +5,8 @@
  * object, with their field path, since the YAML the server reads is the explorer's own
  * re-serialisation, not the corpus file: its line numbers would point nowhere.
  */
+import { idle } from "@/lib/explorer/idle";
+import { asRecord, emptyIndex } from "@/lib/opentide/json";
 import type { LspClient } from "./client";
 import {
   readerDiagnostics,
@@ -17,7 +19,8 @@ import {
 export interface CheckTarget {
   uuid: string;
   uri: string;
-  text: string;
+  /** Its YAML, written when its batch is checked: a whole corpus at once blocks the page. */
+  text: () => string;
   /** Whether `uri` is the object's real file (a made-up one has no name to check). */
   knownPath: boolean;
 }
@@ -56,30 +59,13 @@ export function fieldPath(diagnostic: Diagnostic): string | null {
     .join("");
 }
 
-export function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
+function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
   return {
     code: String(diagnostic.code ?? "unknown"),
     severity: severityOf(diagnostic),
     message: diagnostic.message,
     field: fieldPath(diagnostic),
   };
-}
-
-/** Waits for the browser to be idle (or a tick, where there is no idle callback). */
-export function idle(): Promise<void> {
-  return new Promise((resolve) => {
-    const scope = globalThis as typeof globalThis & {
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
-    };
-    if (typeof scope.requestIdleCallback === "function") {
-      scope.requestIdleCallback(() => resolve(), { timeout: 500 });
-    } else {
-      setTimeout(resolve, 0);
-    }
-  });
 }
 
 export class CheckCancelled extends Error {
@@ -107,7 +93,7 @@ export async function checkCorpus(
 ): Promise<CorpusResult> {
   const batchSize = options.batchSize ?? 8;
   const wait = options.wait ?? idle;
-  const findings: Record<string, CorpusFinding[]> = {};
+  const findings = emptyIndex<CorpusFinding[]>();
   const unchecked: string[] = [];
   const cancelled = () => {
     if (options.signal?.aborted) throw new CheckCancelled();
@@ -122,8 +108,8 @@ export async function checkCorpus(
     try {
       // One object the server cannot answer (a timeout) is left unchecked; the run goes on.
       const settled = await Promise.allSettled(
-        batch.map((target) =>
-          lsp.analyse(target.uri, options.languageId, target.text, {
+        batch.map(async (target) =>
+          lsp.analyse(target.uri, options.languageId, target.text(), {
             transient: true,
           }),
         ),
@@ -187,8 +173,9 @@ export function summariseByCode(result: CorpusResult): CodeSummary[] {
         finding.severity,
       ) as Severity;
       summary.count++;
-      let object = summary.objects.find((o) => o.uuid === uuid);
-      if (!object) {
+      // Objects come one after another, so this one is last if it is there at all.
+      let object = summary.objects.at(-1);
+      if (object?.uuid !== uuid) {
         object = { uuid, fields: [], message: finding.message };
         summary.objects.push(object);
       }
@@ -226,31 +213,54 @@ export function loadResult(
     // A bundle without a date cannot tell one build from another: nothing is reused.
     const raw = generatedAt ? storage?.getItem(STORAGE_KEY) : null;
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as CorpusResult;
-    if (
-      parsed?.generatedAt !== generatedAt ||
-      !parsed.findings ||
-      typeof parsed.findings !== "object" ||
-      !Array.isArray(parsed.unchecked)
-    ) {
-      return null;
-    }
-    return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    return isResult(parsed) && parsed.generatedAt === generatedAt
+      ? parsed
+      : null;
   } catch {
     return null;
   }
 }
 
+/** Whether stored JSON is a result: another version of the explorer may have written it. */
+function isResult(value: unknown): value is CorpusResult {
+  const result = asRecord(value);
+  const findings = asRecord(result?.["findings"]);
+  return (
+    findings !== undefined &&
+    typeof result!["checked"] === "number" &&
+    Array.isArray(result!["unchecked"]) &&
+    Object.values(findings).every(
+      (found) =>
+        Array.isArray(found) &&
+        found.every((item) => {
+          const finding = asRecord(item);
+          return (
+            typeof finding?.["code"] === "string" &&
+            typeof finding["message"] === "string" &&
+            [1, 2, 3, 4].includes(finding["severity"] as number)
+          );
+        }),
+    )
+  );
+}
+
 /** Keep `result` for a revisit; one corpus at a time. */
 export function saveResult(
   result: CorpusResult,
-  storage: Pick<Storage, "setItem"> | null = safeStorage(),
+  storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage(),
 ): void {
   if (!result.generatedAt) return;
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify(result));
   } catch {
-    // Private mode or storage full: the next visit checks again.
+    // Private mode or storage full: the next visit checks again, rather than show the run
+    // before this one.
+    try {
+      storage?.removeItem(STORAGE_KEY);
+    } catch {
+      // Storage is off altogether.
+    }
   }
 }
 

@@ -108,14 +108,14 @@ export function LibraryOverview() {
               total={overview.counts.threat}
               label="reach a rule"
             />
-            <Meter
-              value={overview.techniques.detected}
-              total={Math.max(
-                overview.techniques.mapped,
-                overview.techniques.detected,
-              )}
-              label="att&ck techniques detected"
-            />
+            {overview.attack.slice(0, 1).map((matrix) => (
+              <Meter
+                key={matrix.matrix}
+                value={matrix.detected}
+                total={matrix.inLibrary}
+                label={`${matrix.matrix} techniques detected`}
+              />
+            ))}
           </div>
           <button
             type="button"
@@ -169,15 +169,12 @@ export function LibraryOverview() {
                   <button
                     type="button"
                     onClick={() =>
-                      actions.toggleToken(
-                        "platform",
-                        platform.name.replace(/_/g, " "),
-                      )
+                      actions.toggleToken("platform", platform.name)
                     }
                     className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-hover"
                   >
                     <span className="min-w-0 flex-1 truncate text-[13px] text-ink">
-                      {platform.name.replace(/_/g, " ")}
+                      {platform.label}
                     </span>
                     <span className="font-mono text-[11px] text-subtle">
                       {platform.rules} rule{platform.rules === 1 ? "" : "s"}

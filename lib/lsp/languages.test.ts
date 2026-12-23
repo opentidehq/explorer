@@ -11,12 +11,16 @@ describe("exampleLanguage", () => {
     ["SPL", "spl"],
     ["Lucene", "lucene"],
     ["falco", "falco"],
+    ["KQL (Kusto)", "kql"],
+    ["S1QL 2.0", "s1ql"],
+    ["Sigma", "sigma"],
   ])("%s → %s", (name, id) => {
     expect(exampleLanguage(name)).toBe(id);
   });
 
   it("is null for a language the server does not analyse", () => {
-    expect(exampleLanguage("Sigma")).toBeNull();
+    expect(exampleLanguage("SQL")).toBeNull();
+    expect(exampleLanguage("constructor")).toBeNull();
     expect(exampleLanguage("")).toBeNull();
     expect(exampleLanguage(undefined)).toBeNull();
   });

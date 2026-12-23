@@ -7,6 +7,7 @@ import {
 } from "@/lib/data/server";
 import { TYPE_LABELS } from "@/lib/graph/type-icons";
 import type { ObjectType } from "@/lib/opentide/types";
+import { OPEN_GRAPH } from "../../open-graph";
 
 const ROUTE_TYPES: Record<string, ObjectType> = {
   threats: "threat",
@@ -33,12 +34,12 @@ export async function generateMetadata({
   const found = objectMetadataSync(uuid);
   if (!found || ROUTE_TYPES[type] !== found.summary.type) return {};
   const { summary, description } = found;
-  const title = `${summary.name}`;
+  const title = summary.name;
   const lead = `${TYPE_LABELS[summary.type]} in the opentide library`;
   return {
     title,
     description: description ?? lead,
-    openGraph: { title, description: description ?? lead },
+    openGraph: { ...OPEN_GRAPH, title, description: description ?? lead },
   };
 }
 

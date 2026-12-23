@@ -113,7 +113,8 @@ export function highlightYaml(source: string): Token[][] {
       tokens.push({ text: key, kind: "key" });
       tokens.push({ text: ":", kind: "punct" });
       tokens.push(...yamlValue(value));
-      if (BLOCK_SCALAR_RE.test(value.trim())) blockIndent = indentOf(line);
+      // The key's own column, past any dash: the keys beside it end the block.
+      if (BLOCK_SCALAR_RE.test(value.trim())) blockIndent = lead.length;
       result.push(tokens);
       continue;
     }

@@ -1,5 +1,5 @@
-import { UUID_RE } from "@/lib/opentide/uuid";
-import type { CatalogFilters, ClauseSet } from "@/lib/search/filters";
+import { idle } from "@/lib/explorer/idle";
+import { platformId } from "@/lib/opentide/platforms";
 import type {
   BundleObjectSummary,
   ExplorerBundle,
@@ -8,15 +8,24 @@ import type {
   SearchDocument,
   StagingIndex,
 } from "@/lib/opentide/types";
+import { UUID_RE } from "@/lib/opentide/uuid";
+import type {
+  CatalogFilters,
+  ClauseSet,
+  ExcludedValues,
+} from "@/lib/search/filters";
+import { foldText } from "@/lib/search/text";
 
 /**
- * Catalogue search. A corpus of a few hundred objects searches in well under a millisecond
- * with plain substring matching over prepared haystacks, so this runs synchronously on every
- * keystroke: no index build, no async round trip, and identical results everywhere.
+ * Catalogue search: plain substring matching over folded text, synchronously on every
+ * keystroke. A few hundred objects take well under a millisecond and 5,000 about 15. An
+ * object's body is read the first time a search looks past its name, or before that by
+ * `warmSearch`.
  */
 
 const TECHNIQUE_RE = /^T\d{4}(\.\d{3})?$/i;
-const CONTENT_LIMIT = 6000;
+/** Keeps one enormous body from filling memory; the library's longest has 20,000. */
+const CONTENT_LIMIT = 50_000;
 
 const TYPE_RANK: Record<ObjectType, number> = {
   threat: 0,
@@ -25,21 +34,17 @@ const TYPE_RANK: Record<ObjectType, number> = {
   rule: 3,
 };
 
-/** Every string value in an object body, keys left out, joined for substring search. */
+/** Every string and number in an object body, keys left out, joined for substring search. */
 function bodyText(body: ObjectBody | undefined): string {
-  if (!body) return "";
   const parts: string[] = [];
   let length = 0;
   const walk = (value: unknown) => {
     if (length > CONTENT_LIMIT) return;
-    if (typeof value === "string") {
-      parts.push(value);
-      length += value.length + 1;
-    } else if (typeof value === "number") {
-      parts.push(String(value));
-    } else if (Array.isArray(value)) {
-      for (const item of value) walk(item);
-    } else if (value && typeof value === "object") {
+    if (typeof value === "string" || typeof value === "number") {
+      const text = String(value);
+      parts.push(text);
+      length += text.length + 1;
+    } else if (value !== null && typeof value === "object") {
       for (const item of Object.values(value)) walk(item);
     }
   };
@@ -47,168 +52,244 @@ function bodyText(body: ObjectBody | undefined): string {
   return parts.join(" ").slice(0, CONTENT_LIMIT);
 }
 
-/**
- * Search documents straight from the bundle: one per object, its text drawn from its body.
- * `techniquesOf` decides what `technique:` matches; the catalogue passes the resolution the
- * ATT&CK matrix uses, so a cell's filter finds the objects the cell counts.
- */
+/** What the catalogue knows about an object beyond its summary. */
+export interface SearchSources {
+  /**
+   * What `technique:` matches; the catalogue passes the resolution the ATT&CK matrix uses,
+   * so a cell's filter finds the objects the cell counts.
+   */
+  techniquesOf?: (summary: BundleObjectSummary) => string[];
+  /** An actor's name and aliases: an object holds only its id (`att&ck::G0007`). */
+  actorNames?: (actor: string) => string[];
+}
+
+/** Search documents straight from the bundle: one per object. */
 export function buildSearchDocuments(
   bundle: ExplorerBundle,
-  techniquesOf: (summary: BundleObjectSummary) => string[] = (summary) =>
-    summary.techniques,
+  { techniquesOf, actorNames }: SearchSources = {},
 ): SearchDocument[] {
-  return bundle.summaries.map((summary: BundleObjectSummary) => ({
+  return bundle.summaries.map((summary) => ({
     id: summary.uuid,
     uuid: summary.uuid,
     type: summary.type,
     name: summary.name,
-    techniques: techniquesOf(summary),
-    actors: summary.actors,
+    techniques: techniquesOf?.(summary) ?? summary.techniques,
+    actors: summary.actors.flatMap((actor) => [
+      actor,
+      ...(actorNames?.(actor) ?? []),
+    ]),
     platforms: summary.platforms,
     schema: summary.schema ?? "",
     tlp: summary.tlp ?? "",
     status: summary.status ?? "",
     relatedCount: summary.relatedCount,
-    content: bodyText(bundle.flatIndex[summary.uuid]),
+    body: bundle.flatIndex[summary.uuid],
   }));
 }
 
-interface IndexedDocument {
-  doc: SearchDocument;
-  name: string;
-  /** Name plus uuid, techniques, actors, platforms and body text, lowercased. */
-  hay: string;
-  techniques: string[];
-  actors: string[];
+/** The fields a clause compares with a list of values, each value folded. */
+type ValueField = Exclude<keyof ExcludedValues, "deploy">;
+
+class IndexedDocument {
+  readonly name: string;
+  readonly values: Record<ValueField, readonly string[]>;
+  private text: string | undefined;
+
+  constructor(readonly doc: SearchDocument) {
+    this.name = foldText(doc.name);
+    this.values = {
+      types: [doc.type],
+      uuids: [doc.uuid.toLowerCase()],
+      platforms: doc.platforms.map(platformId),
+      statuses: doc.status ? [foldText(doc.status)] : [],
+      techniques: doc.techniques.map((id) => id.toUpperCase()),
+      actors: doc.actors.map(foldValue),
+      schemas: doc.schema ? [foldText(doc.schema)] : [],
+      tlps: doc.tlp ? [foldTlp(doc.tlp)] : [],
+    };
+  }
+
+  /** Everything free text looks in, folded: the body too, so it is built when first asked. */
+  get hay(): string {
+    this.text ??= [
+      this.name,
+      ...this.values.uuids,
+      this.values.techniques.join(" ").toLowerCase(),
+      this.values.actors.join(" "),
+      this.doc.platforms.join(" ").toLowerCase(),
+      this.values.platforms.join(" "),
+      foldText(bodyText(this.doc.body)),
+    ].join("\n");
+    return this.text;
+  }
+
+  /** Read the body now rather than in a search. */
+  warm(): void {
+    void this.hay;
+  }
+}
+
+/** A value as a clause can write it: quotes have no place in one. */
+function foldValue(value: string): string {
+  return foldText(value.replaceAll('"', ""));
+}
+
+/** `TLP:AMBER+STRICT` in one bundle is `amber+strict` in another. */
+function foldTlp(value: string): string {
+  return foldText(value).replace(/^tlp:/, "");
 }
 
 export interface SearchIndex {
   entries: IndexedDocument[];
-  byId: Map<string, SearchDocument>;
+  /** Entries by lower-case UUID. */
+  byId: Map<string, IndexedDocument>;
+  /** Every value the corpus has for a field. */
+  known: (field: ValueField) => ReadonlySet<string>;
 }
 
 export function createSearchIndex(documents: SearchDocument[]): SearchIndex {
-  const entries = documents.map((doc) => {
-    const name = doc.name.toLowerCase();
-    const techniques = (doc.techniques ?? []).map((t) => t.toUpperCase());
-    const actors = (doc.actors ?? []).map((a) => a.toLowerCase());
-    return {
-      doc,
-      name,
-      techniques,
-      actors,
-      hay: [
-        name,
-        doc.uuid.toLowerCase(),
-        techniques.join(" ").toLowerCase(),
-        actors.join(" "),
-        (doc.platforms ?? []).join(" ").toLowerCase(),
-        doc.content.toLowerCase(),
-      ].join("\n"),
-    };
-  });
-  return { entries, byId: new Map(documents.map((doc) => [doc.uuid, doc])) };
+  const entries = documents.map((doc) => new IndexedDocument(doc));
+  const known = new Map<ValueField, ReadonlySet<string>>();
+  return {
+    entries,
+    byId: new Map(
+      entries.map((entry) => [entry.doc.uuid.toLowerCase(), entry]),
+    ),
+    known(field) {
+      let values = known.get(field);
+      if (!values) {
+        values = new Set(entries.flatMap((entry) => entry.values[field]));
+        known.set(field, values);
+      }
+      return values;
+    },
+  };
 }
 
-function includesTechnique(techniques: string[], wanted: string): boolean {
-  const id = wanted.toUpperCase();
+/** How long one slice of `warmSearch` may hold the page, in milliseconds. */
+const WARM_SLICE_MS = 8;
+
+/**
+ * Read every body while the page is idle, so the first search of a large corpus does not wait
+ * for all of them at once. A search that comes sooner reads what is left.
+ */
+export async function warmSearch(
+  index: SearchIndex,
+  signal: AbortSignal,
+  wait: () => Promise<void> = idle,
+): Promise<void> {
+  const entries = index.entries.values();
+  for (;;) {
+    await wait();
+    if (signal.aborted) return;
+    const end = performance.now() + WARM_SLICE_MS;
+    do {
+      const { value: entry, done } = entries.next();
+      if (done) return;
+      entry.warm();
+    } while (performance.now() < end);
+  }
+}
+
+function includesTechnique(techniques: readonly string[], id: string): boolean {
   return techniques.some((t) => t === id || t.startsWith(`${id}.`));
 }
 
-type DeploySets = { staging?: Set<string>; production?: Set<string> };
+type ValueTest = (values: readonly string[]) => boolean;
 
-/** Whether an object has one clause value, per field; `:` needs one, `!=` needs none. */
-const HAS_VALUE = {
-  types: (entry: IndexedDocument, type: string) => entry.doc.type === type,
-  uuids: (entry: IndexedDocument, uuid: string) =>
-    entry.doc.uuid.toLowerCase() === uuid.toLowerCase(),
-  platforms: (entry: IndexedDocument, platform: string) =>
-    entry.doc.platforms.some((p) =>
-      p.toLowerCase().includes(platform.toLowerCase()),
-    ),
-  statuses: (entry: IndexedDocument, status: string) =>
-    (entry.doc.status ?? "").toUpperCase().includes(status.toUpperCase()),
-  techniques: (entry: IndexedDocument, technique: string) =>
-    includesTechnique(entry.techniques, technique),
-  actors: (entry: IndexedDocument, actor: string) =>
-    entry.actors.some((a) => a.includes(actor.toLowerCase())),
-  schemas: (entry: IndexedDocument, schema: string) =>
-    (entry.doc.schema ?? "").toLowerCase().includes(schema.toLowerCase()),
-  tlps: (entry: IndexedDocument, tlp: string) =>
-    (entry.doc.tlp ?? "").toUpperCase().includes(tlp.toUpperCase()),
-} satisfies Record<string, (entry: IndexedDocument, value: string) => boolean>;
+/**
+ * What one clause value matches. A value the corpus has means that value: `sentinel` is not
+ * `sentinel_one`, nor `amber` `amber+strict`. Any other is one being typed, or part of a
+ * name (`actor:bear`), and matches the values that contain it.
+ */
+function valueTest(
+  index: SearchIndex,
+  field: ValueField,
+  value: string,
+): ValueTest {
+  if (field === "techniques") {
+    const id = value.toUpperCase();
+    return (techniques) => includesTechnique(techniques, id);
+  }
+  const wanted =
+    field === "platforms"
+      ? platformId(value)
+      : field === "tlps"
+        ? foldTlp(value)
+        : foldValue(value);
+  const whole =
+    field === "types" || field === "uuids" || index.known(field).has(wanted);
+  return whole
+    ? (values) => values.includes(wanted)
+    : (values) => values.some((v) => v.includes(wanted));
+}
 
-type ValueField = keyof typeof HAS_VALUE;
+const VALUE_FIELDS: readonly ValueField[] = [
+  "types",
+  "uuids",
+  "platforms",
+  "statuses",
+  "techniques",
+  "actors",
+  "schemas",
+  "tlps",
+];
+
+type EntryTest = (entry: IndexedDocument) => boolean;
 
 /** The structured part of a clause set as one test, built once per search. */
 function filterPredicate(
+  index: SearchIndex,
   filters: ClauseSet,
   deploy: DeploySets,
-): (entry: IndexedDocument) => boolean {
-  const wanted: Record<ValueField, string[]> = {
-    types: filters.types,
-    uuids: filters.uuids,
-    platforms: filters.platforms,
-    statuses: filters.statuses,
-    techniques: filters.techniques,
-    actors: filters.actors,
-    schemas: filters.schemas,
-    tlps: filters.tlps,
+): EntryTest {
+  const tests: EntryTest[] = [];
+  for (const field of VALUE_FIELDS) {
+    const tester = (value: string) => valueTest(index, field, value);
+    const wanted = filters[field].map(tester);
+    const excluded = filters.exclude[field].map(tester);
+    if (wanted.length) {
+      tests.push(({ values }) => wanted.some((has) => has(values[field])));
+    }
+    if (excluded.length) {
+      tests.push(({ values }) => !excluded.some((has) => has(values[field])));
+    }
+  }
+  const deployed = (target: keyof DeploySets, wanted: boolean) => {
+    const uuids = deploy[target];
+    if (uuids) tests.push(({ doc }) => uuids.has(doc.uuid) === wanted);
   };
-  const fields = (Object.keys(HAS_VALUE) as ValueField[]).filter(
-    (field) => wanted[field].length || filters.exclude[field].length,
-  );
-
-  return (entry) => {
-    const { uuid } = entry.doc;
-    for (const field of fields) {
-      const has = HAS_VALUE[field];
-      const values = wanted[field];
-      if (values.length && !values.some((value) => has(entry, value))) {
-        return false;
-      }
-      if (filters.exclude[field].some((value) => has(entry, value))) {
-        return false;
-      }
-    }
-
-    if (filters.stagingOnly && deploy.staging && !deploy.staging.has(uuid)) {
-      return false;
-    }
-    if (
-      filters.productionOnly &&
-      deploy.production &&
-      !deploy.production.has(uuid)
-    ) {
-      return false;
-    }
-    for (const target of filters.exclude.deploy) {
-      if (deploy[target]?.has(uuid)) return false;
-    }
-    return true;
-  };
+  if (filters.stagingOnly) deployed("staging", true);
+  if (filters.productionOnly) deployed("production", true);
+  for (const target of filters.exclude.deploy) deployed(target, false);
+  return (entry) => tests.every((test) => test(entry));
 }
 
 /** How well one term matches; 0 means it does not. */
 function termScore(entry: IndexedDocument, term: string): number {
-  const { name } = entry;
+  const { name, values } = entry;
   if (name === term) return 120;
   if (name.startsWith(term)) return 80;
   const at = name.indexOf(term);
-  if (at > 0) return /[\s\-_:/([]/.test(name[at - 1]!) ? 55 : 35;
-  if (TECHNIQUE_RE.test(term) && includesTechnique(entry.techniques, term)) {
+  if (at > 0) return /[\p{L}\p{N}]/u.test(name[at - 1]!) ? 35 : 55;
+  if (
+    TECHNIQUE_RE.test(term) &&
+    includesTechnique(values.techniques, term.toUpperCase())
+  ) {
     return 45;
   }
-  if (entry.actors.some((actor) => actor.includes(term))) return 30;
+  if (values.actors.some((actor) => actor.includes(term))) return 30;
   return entry.hay.includes(term) ? 8 : 0;
 }
 
-const deploySets = new WeakMap<
-  StagingIndex,
-  { staging: Set<string>; production: Set<string> }
->();
+interface DeploySets {
+  staging?: ReadonlySet<string>;
+  production?: ReadonlySet<string>;
+}
 
-function deployFor(stagingIndex: StagingIndex | undefined) {
+const deploySets = new WeakMap<StagingIndex, DeploySets>();
+
+function deployFor(stagingIndex: StagingIndex | undefined): DeploySets {
   if (!stagingIndex) return {};
   let sets = deploySets.get(stagingIndex);
   if (!sets) {
@@ -222,16 +303,13 @@ function deployFor(stagingIndex: StagingIndex | undefined) {
 }
 
 /**
- * The words of free text, lowercased; a quoted run is one phrase, matched whole. A quote left
+ * The words of free text, folded; a quoted run is one phrase, matched whole. A quote left
  * open while typing still makes a phrase of what follows it.
  */
 export function searchTerms(query: string): string[] {
   const terms: string[] = [];
   for (const [, phrase, word] of query.matchAll(/"([^"]*)"?|([^\s"]+)/g)) {
-    const term = (phrase ?? word ?? "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase();
+    const term = foldText(phrase ?? word ?? "").trim();
     if (term) terms.push(term);
   }
   return terms;
@@ -239,7 +317,7 @@ export function searchTerms(query: string): string[] {
 
 /** A clause set ready to test: its filters as one predicate, its free text as terms. */
 interface CompiledSet {
-  matches: (entry: IndexedDocument) => boolean;
+  matches: EntryTest;
   terms: string[];
 }
 
@@ -270,6 +348,11 @@ function groupScore(entry: IndexedDocument, parts: CompiledSet[]): number {
   return score;
 }
 
+/** Names are folded, so their code points order them, far faster than a collator. */
+function compareNames(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function searchCatalog(
   index: SearchIndex,
   filters: CatalogFilters,
@@ -278,16 +361,16 @@ export function searchCatalog(
   const limit = options?.limit ?? 500;
   const deploy = deployFor(options?.stagingIndex);
   const compile = (set: ClauseSet): CompiledSet => ({
-    matches: filterPredicate(set, deploy),
+    matches: filterPredicate(index, set, deploy),
     terms: searchTerms(set.query),
   });
 
   if (!filters.groups.length) {
-    const term = filters.query.trim().toLowerCase();
-    if (UUID_RE.test(term)) {
-      const matches = filterPredicate(filters, deploy);
-      const doc = index.byId.get(term);
-      const entry = doc && index.entries.find((e) => e.doc === doc);
+    // A pasted UUID is that object, not the objects that mention it.
+    const uuid = filters.query.trim().toLowerCase();
+    if (UUID_RE.test(uuid)) {
+      const entry = index.byId.get(uuid);
+      const matches = filterPredicate(index, filters, deploy);
       return entry && matches(entry) ? [entry.doc] : [];
     }
   }
@@ -312,7 +395,7 @@ export function searchCatalog(
     (a, b) =>
       b.score - a.score ||
       TYPE_RANK[a.entry.doc.type] - TYPE_RANK[b.entry.doc.type] ||
-      a.entry.name.localeCompare(b.entry.name),
+      compareNames(a.entry.name, b.entry.name),
   );
   return scored.slice(0, limit).map(({ entry }) => entry.doc);
 }
@@ -329,10 +412,12 @@ export function collectFilterOptions(
 
   for (const summary of bundle.summaries) {
     types.add(summary.type);
-    for (const platform of summary.platforms ?? []) platforms.add(platform);
+    for (const platform of summary.platforms) {
+      platforms.add(platformId(platform));
+    }
     if (summary.status) statuses.add(summary.status);
-    for (const technique of summary.techniques ?? []) techniques.add(technique);
-    for (const actor of summary.actors ?? []) actors.add(actor);
+    for (const technique of summary.techniques) techniques.add(technique);
+    for (const actor of summary.actors) actors.add(actor);
   }
 
   return {

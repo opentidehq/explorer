@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * Generate Explorer schema artifacts from specifications TOML:
- *   - public/data/vocab.index.json
+ *   - vocab/vocab.json.br (the vocabulary pack: lib/vocab-pack.mjs)
  *   - lib/opentide/generated/field-registry.ts
  *
  * Usage:
- *   node scripts/codegen-from-specs.mjs [--check] [specsDir]
+ *   node scripts/codegen-from-specs.mjs [--check | --vocab-only] [specsDir]
  *
- * --check  Regenerate and exit non-zero if tracked outputs drift.
+ * --check       Regenerate and exit non-zero if tracked outputs drift.
+ * --vocab-only  Write the vocabulary pack alone (`npm pack` runs this).
  */
 import { execSync } from "node:child_process";
 import fs from "node:fs";
@@ -19,17 +20,17 @@ import {
   resolveSpecsDir,
 } from "./lib/spec-toml.mjs";
 import { isMain } from "./lib/is-main.mjs";
+import { VOCAB_PACK_FILE, writeVocabPack } from "./lib/vocab-pack.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
-const VOCAB_OUT = path.join(ROOT, "public/data/vocab.index.json");
 const FIELD_REGISTRY_OUT = path.join(
   ROOT,
   "lib/opentide/generated/field-registry.ts",
 );
 
-function defaultSpecsDir() {
+export function defaultSpecsDir() {
   const candidates = /** @type {string[]} */ (
     [
       process.env.SPECIFICATIONS_REPO_ROOT,
@@ -94,17 +95,24 @@ function serializeFieldRegistry(registry) {
   return lines.join("\n");
 }
 
+/**
+ * Write the vocabulary pack from a specifications checkout.
+ * @param {string} specsDir
+ */
+export function packVocabulary(specsDir) {
+  const index = buildVocabIndexFromDir(
+    path.join(resolveSpecsDir(specsDir), "vocabularies"),
+  );
+  const bytes = writeVocabPack(index);
+  return { vocabCount: Object.keys(index).length, bytes };
+}
+
 /** @param {string} specsDir */
 export function codegenFromSpecs(specsDir) {
-  const root = resolveSpecsDir(specsDir);
-  const vocabDir = path.join(root, "vocabularies");
-  const pinsDir = path.join(root, "schemas/pins");
-
-  const vocabIndex = buildVocabIndexFromDir(vocabDir);
-  const fieldRegistry = buildFieldRegistryFromPins(pinsDir);
-
-  fs.mkdirSync(path.dirname(VOCAB_OUT), { recursive: true });
-  fs.writeFileSync(VOCAB_OUT, `${JSON.stringify(vocabIndex, null, 2)}\n`);
+  const { vocabCount, bytes } = packVocabulary(specsDir);
+  const fieldRegistry = buildFieldRegistryFromPins(
+    path.join(resolveSpecsDir(specsDir), "schemas/pins"),
+  );
 
   fs.mkdirSync(path.dirname(FIELD_REGISTRY_OUT), { recursive: true });
   fs.writeFileSync(
@@ -118,9 +126,10 @@ export function codegenFromSpecs(specsDir) {
   });
 
   return {
-    vocabCount: Object.keys(vocabIndex).length,
+    vocabCount,
+    vocabBytes: bytes,
     fieldTypes: Object.keys(fieldRegistry).length,
-    vocabOut: VOCAB_OUT,
+    vocabOut: VOCAB_PACK_FILE,
     fieldRegistryOut: FIELD_REGISTRY_OUT,
   };
 }
@@ -147,16 +156,25 @@ function main() {
   const check = args.includes("--check");
   const specsDir = args.find((a) => !a.startsWith("-")) ?? defaultSpecsDir();
 
+  if (args.includes("--vocab-only")) {
+    const { vocabCount, bytes } = packVocabulary(specsDir);
+    // npm pack prints the tarball's name on stdout; keep it alone there.
+    console.error(
+      `Packed ${vocabCount} vocabularies from ${specsDir} (${Math.round(bytes / 1024)} KB)`,
+    );
+    return;
+  }
+
   const result = codegenFromSpecs(specsDir);
   console.log(
-    `Codegen from ${specsDir}: ${result.vocabCount} vocabs → ${path.relative(ROOT, result.vocabOut)}`,
+    `Codegen from ${specsDir}: ${result.vocabCount} vocabs → ${path.relative(ROOT, result.vocabOut)} (${Math.round(result.vocabBytes / 1024)} KB)`,
   );
   console.log(
     `  ${result.fieldTypes} object types → ${path.relative(ROOT, result.fieldRegistryOut)}`,
   );
 
   if (check) {
-    // vocab.index.json is a build output (gitignored), so only the registry can drift.
+    // the vocabulary pack is a build output (gitignored), so only the registry can drift.
     const diff = gitDiff([result.fieldRegistryOut]);
     if (diff.trim()) {
       console.error(

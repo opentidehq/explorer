@@ -21,7 +21,7 @@ jobs:
       HAS_GITHUB_APP: ${{ secrets.GH_APP_ID && secrets.GH_APP_KEY && 'true' || 'false' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Generate GitHub App token
         id: generate_token
@@ -34,7 +34,7 @@ jobs:
           repositories: specifications,library
 
       - name: Checkout specifications
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentidehq/specifications
           path: specifications
@@ -43,9 +43,9 @@ jobs:
           # Fall back to GITHUB_TOKEN so public clones work without App secrets.
           token: ${{ steps.generate_token.outputs.token || github.token }}
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "pnpm"
@@ -72,15 +72,7 @@ jobs:
       HAS_GITHUB_APP: ${{ secrets.GH_APP_ID && secrets.GH_APP_KEY && 'true' || 'false' }}
 
     steps:
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-            /usr/local/share/boost /usr/share/swift /usr/local/.ghcup \
-            /opt/hostedtoolcache /usr/local/lib/node_modules || true
-          sudo docker system prune -af || true
-          df -h
-
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Generate GitHub App token
         id: generate_token
@@ -93,7 +85,7 @@ jobs:
           repositories: specifications,library
 
       - name: Checkout specifications
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentidehq/specifications
           path: specifications
@@ -103,16 +95,16 @@ jobs:
           token: ${{ steps.generate_token.outputs.token || github.token }}
 
       - name: Checkout library
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentidehq/library
           path: library
           ref: main
           token: ${{ steps.generate_token.outputs.token || github.token }}
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: "pnpm"
@@ -136,10 +128,9 @@ jobs:
       - name: Build static export
         run: |
           rm -rf .next out
-          df -h
           pnpm build
           test -f out/lsp/opentide_wasm_bg.wasm && test -f out/lsp-worker.js
-          df -h
+          test -f out/data/explorer.vocab.json && test ! -e out/data/vocab.index.json
         env:
           OPENTIDE_REPO_ROOT: ${{ github.workspace }}/library
           SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
@@ -155,21 +146,30 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          cache: "pnpm"
 
-      # The package ships the pinned language server (public/lsp), as a release does.
-      - name: Vendor the language server
-        run: node scripts/fetch-lsp.mjs
-        env:
-          OPENTIDE_LSP_REQUIRED: "1"
+      # `npm pack` writes the package's vocabulary from the specifications.
+      - name: Checkout specifications
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: opentidehq/specifications
+          path: specifications
+          ref: main
 
-      # Packs the tarball, installs it with npm and with pnpm into empty projects, and
-      # builds the fixture corpus with each installed CLI, as `npx @opentide/explorer` would.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Packs the tarball (with the vocabulary and the pinned language server), installs it
+      # with npm and with pnpm into empty projects, and builds the fixture corpus with each
+      # installed CLI, as `npx @opentide/explorer` would.
       - name: Install the packed package and build
         run: node scripts/check-package.mjs
+        env:
+          SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications

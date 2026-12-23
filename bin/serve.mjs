@@ -5,6 +5,8 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { UsageError, normalizeBasePath, parseOptions } from "./args.mjs";
+import { DEFAULT_OUTPUT } from "./build.mjs";
 
 export const DEFAULT_PORT = 4173;
 export const DEFAULT_HOST = "127.0.0.1";
@@ -28,59 +30,96 @@ const CONTENT_TYPES = {
   ".webmanifest": "application/manifest+json",
 };
 
-/**
- * Options after the `serve` subcommand: the build options, plus where to listen and an
- * existing export to serve instead of building one. As in `build`, a flag without a value
- * keeps its default and never takes the next flag as its value.
- * @param {string[]} argv
- */
-export function parseServeArgs(argv) {
-  const args = {
-    exportsDir: /** @type {string | null} */ (null),
-    schemasDir: /** @type {string | null} */ (null),
-    output: path.join(process.cwd(), "out", "explorer"),
-    basePath: "",
-    dir: /** @type {string | null} */ (null),
-    port: DEFAULT_PORT,
-    host: DEFAULT_HOST,
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--help" || arg === "-h") {
-      console.log(`Usage: opentide-explorer serve [options]
+const HELP = `Usage: opentide-explorer serve --exports-dir <path> [options]
+       opentide-explorer serve --dir <path> [options]
 
 Builds the explorer for --exports-dir, then serves it. With --dir, serves an
-existing build instead (one made without --base-path).
+existing build instead, under the base path it was built for.
 
 Options:
-  --exports-dir <path>   Directory with explorer.*.json exports
-  --schemas-dir <path>   JSON Schema directory for TS codegen
-  --output <path>        Where the build is written (default: out/explorer)
+  --exports-dir <path>   Directory with explorer.bundle.json; builds first
+  --output <path>        Where that build is written (default: ${DEFAULT_OUTPUT})
+  --base-path <path>     Base path of that build (e.g. /library)
   --dir <path>           Serve this build; skips building
   --port <number>        Port to listen on (default: ${DEFAULT_PORT}; 0 picks one)
   --host <address>       Address to listen on (default: ${DEFAULT_HOST})
-`);
-      process.exit(0);
-    }
-    const value = argv[i + 1];
-    if (!value || value.startsWith("--")) continue;
-    if (arg === "--exports-dir") args.exportsDir = value;
-    else if (arg === "--schemas-dir") args.schemasDir = value;
-    else if (arg === "--output") args.output = value;
-    else if (arg === "--dir") args.dir = value;
-    else if (arg === "--host") args.host = value;
-    else if (arg === "--port") {
-      const port = Number(value);
-      if (!Number.isInteger(port) || port < 0 || port > 65535) {
-        throw new Error(`--port must be a port number, not ${value}`);
-      }
-      args.port = port;
-    } else continue;
-    i++;
-  }
+  -h, --help             Show this help
+`;
 
-  return args;
+/** @param {string | undefined} value */
+function parsePort(value) {
+  if (value === undefined) return DEFAULT_PORT;
+  const port = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(port <= 65535)) {
+    throw new UsageError(`--port must be a port number, not ${value}`);
+  }
+  return port;
+}
+
+/**
+ * Options after the `serve` subcommand, or null for `--help`: where to listen, and either a
+ * build to serve or what to build first.
+ * @param {string[]} argv
+ * @returns {{
+ *   port: number,
+ *   host: string,
+ *   dir: string | null,
+ *   build: import("./build.mjs").BuildOptions | null,
+ * } | null}
+ */
+export function parseServeArgs(argv) {
+  const options = parseOptions(argv, [
+    "exports-dir",
+    "output",
+    "base-path",
+    "dir",
+    "port",
+    "host",
+  ]);
+  if (options.help) {
+    console.log(HELP);
+    return null;
+  }
+  const listen = {
+    port: parsePort(options.port),
+    host: options.host ?? DEFAULT_HOST,
+  };
+  if (options.dir) {
+    const extra = /** @type {const} */ ([
+      "exports-dir",
+      "output",
+      "base-path",
+    ]).find((name) => options[name] !== undefined);
+    if (extra) {
+      throw new UsageError(`--dir serves an existing build; drop --${extra}`);
+    }
+    return { ...listen, dir: options.dir, build: null };
+  }
+  if (!options["exports-dir"]) {
+    throw new UsageError(
+      "serve needs --exports-dir to build, or --dir to serve a build",
+    );
+  }
+  return {
+    ...listen,
+    dir: null,
+    build: {
+      exportsDir: options["exports-dir"],
+      output: options.output ?? DEFAULT_OUTPUT,
+      basePath: normalizeBasePath(options["base-path"] ?? ""),
+    },
+  };
+}
+
+/**
+ * The base path a build was made for, read from its own asset URLs: serving it anywhere
+ * else leaves every script and stylesheet missing.
+ * @param {string} root
+ * @returns {string} `/library`, or empty for the root.
+ */
+export function builtBasePath(root) {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  return /(?:src|href)="(\/[^"]*?)?\/_next\//.exec(html)?.[1] ?? "";
 }
 
 /**
@@ -100,7 +139,8 @@ export function resolveRequest(root, pathname) {
   if (decoded.includes("\0")) return null;
 
   const target = path.resolve(root, `.${decoded}`);
-  if (target !== root && !target.startsWith(root + path.sep)) return null;
+  const inside = root.endsWith(path.sep) ? root : root + path.sep;
+  if (target !== root && !target.startsWith(inside)) return null;
 
   let stat;
   try {
@@ -123,18 +163,22 @@ export function resolveRequest(root, pathname) {
   return fs.existsSync(index) ? { file: index } : null;
 }
 
+/** Next names these after their content, so a copy never goes stale. */
+const IMMUTABLE = /[\\/]_next[\\/]static[\\/]/;
+
 /**
- * Stream `file` with its content type. A file that cannot be read (removed by a rebuild,
+ * Stream `file` with its content type. The browser asks again each time whether it changed
+ * (a rebuild replaces files in place) and gets 304 when it has not. A file that cannot be read (removed by a rebuild,
  * or unreadable) answers 500 instead of taking the server down.
+ * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  * @param {number} status
  * @param {string} file
- * @param {boolean} head
  */
-function sendFile(res, status, file, head) {
-  let size;
+function sendFile(req, res, status, file) {
+  let stat;
   try {
-    size = fs.statSync(file).size;
+    stat = fs.statSync(file);
   } catch {
     res
       .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
@@ -145,13 +189,25 @@ function sendFile(res, status, file, head) {
     CONTENT_TYPES[
       /** @type {keyof typeof CONTENT_TYPES} */ (path.extname(file))
     ] ?? "application/octet-stream";
-  const headers = {
-    "Content-Type": type,
-    "Content-Length": size,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-cache",
+  const etag = `"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
+  const caching = {
+    ETag: etag,
+    "Cache-Control":
+      status === 200 && IMMUTABLE.test(file)
+        ? "public, max-age=31536000, immutable"
+        : "no-cache",
   };
-  if (head) {
+  if (status === 200 && req.headers["if-none-match"] === etag) {
+    res.writeHead(304, caching).end();
+    return;
+  }
+  const headers = {
+    ...caching,
+    "Content-Type": type,
+    "Content-Length": stat.size,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (req.method === "HEAD") {
     res.writeHead(status, headers).end();
     return;
   }
@@ -169,33 +225,68 @@ function sendFile(res, status, file, head) {
   });
 }
 
+const LOOPBACK = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i;
+
+/**
+ * Whether a request reached a loopback server under a loopback name. A page on the web can
+ * point its own domain at 127.0.0.1 and read what is served there; the browser still sends
+ * that domain as the host.
+ * @param {string | undefined} host The Host header.
+ */
+function isLoopbackHost(host) {
+  return !host || LOOPBACK.test(host.replace(/:\d+$/, ""));
+}
+
 /**
  * A server for the static export in `dir`, not yet listening.
  * @param {string} dir
+ * @param {{ basePath?: string, loopbackOnly?: boolean }} [options] `basePath`: the path the
+ *   build was made for. `loopbackOnly`: answer only requests made to a loopback name.
  */
-export function createStaticServer(dir) {
+export function createStaticServer(dir, options = {}) {
+  const { basePath = "", loopbackOnly = false } = options;
   const root = path.resolve(dir);
   const notFound = path.join(root, "404.html");
+  /**
+   * @param {http.ServerResponse} res
+   * @param {number} status
+   * @param {string} message
+   */
+  const refuse = (res, status, message) =>
+    res
+      .writeHead(status, { "Content-Type": "text/plain; charset=utf-8" })
+      .end(message);
 
   return http.createServer((req, res) => {
+    if (loopbackOnly && !isLoopbackHost(req.headers.host)) {
+      refuse(res, 403, "Not a local request; pass --host to serve others");
+      return;
+    }
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { Allow: "GET, HEAD" }).end();
       return;
     }
-    const head = req.method === "HEAD";
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const found = resolveRequest(root, url.pathname);
+    // Split by hand: `new URL("//", …)` throws, which would stop the server.
+    const [, pathname = "/", search = ""] =
+      /^([^?#]*)(\?[^#]*)?/.exec(req.url ?? "/") ?? [];
+    if (basePath && (pathname === "/" || pathname === basePath)) {
+      res.writeHead(307, { Location: `${basePath}/${search}` }).end();
+      return;
+    }
+    const found = pathname.startsWith(`${basePath}/`)
+      ? resolveRequest(root, pathname.slice(basePath.length))
+      : null;
 
     if (found && "redirect" in found) {
-      res.writeHead(308, { Location: found.redirect + url.search }).end();
-    } else if (found) {
-      sendFile(res, 200, found.file, head);
-    } else if (fs.existsSync(notFound)) {
-      sendFile(res, 404, notFound, head);
-    } else {
       res
-        .writeHead(404, { "Content-Type": "text/plain; charset=utf-8" })
-        .end("Not found");
+        .writeHead(308, { Location: basePath + found.redirect + search })
+        .end();
+    } else if (found) {
+      sendFile(req, res, 200, found.file);
+    } else if (fs.existsSync(notFound)) {
+      sendFile(req, res, 404, notFound);
+    } else {
+      refuse(res, 404, "Not found");
     }
   });
 }
@@ -213,7 +304,11 @@ export function serve(dir, { port, host }) {
       new Error(`No explorer build in ${root} (index.html is missing)`),
     );
   }
-  const server = createStaticServer(root);
+  const basePath = builtBasePath(root);
+  const server = createStaticServer(root, {
+    basePath,
+    loopbackOnly: LOOPBACK.test(host),
+  });
   return new Promise((resolve, reject) => {
     server.once("error", (err) => {
       const code = /** @type {NodeJS.ErrnoException} */ (err).code;
@@ -229,7 +324,7 @@ export function serve(dir, { port, host }) {
         typeof address === "object" && address ? address.port : port;
       const shown = host.includes(":") ? `[${host}]` : host;
       console.log(
-        `opentide explorer: http://${shown}:${bound}/  (Ctrl+C stops it)`,
+        `opentide explorer: http://${shown}:${bound}${basePath}/  (Ctrl+C stops it)`,
       );
       resolve(server);
     });

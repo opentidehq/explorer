@@ -76,3 +76,13 @@ describe("highlightQuery", () => {
     expect(text(highlightQuery(source))).toBe(source);
   });
 });
+
+describe("block scalars in lists", () => {
+  it("ends the block at the next key of the same item", () => {
+    const lines = highlightYaml(
+      ["- query: |", "    where: x", "  name: y"].join("\n"),
+    );
+    expect(lines[1]).toEqual([{ text: "    where: x", kind: "plain" }]);
+    expect(lines[2]).toContainEqual({ text: "name", kind: "key" });
+  });
+});

@@ -1,15 +1,18 @@
+import { asRecord, asText } from "@/lib/opentide/json";
 import type { ObjectBody } from "@/lib/opentide/types";
 
+/** The prose that describes an object, wherever its type keeps it. */
 export function extractObjectDescription(
   body: ObjectBody | undefined | null,
 ): string | null {
-  if (!body) return null;
-  if (typeof body["description"] === "string") return body["description"];
-  const threat = body["threat"] as ObjectBody | undefined;
-  if (typeof threat?.["description"] === "string") return threat["description"];
-  const objective = body["objective"] as ObjectBody | undefined;
-  if (typeof objective?.["description"] === "string") {
-    return objective["description"];
+  const sections = [
+    body,
+    asRecord(body?.["threat"]),
+    asRecord(body?.["objective"]),
+  ];
+  for (const section of sections) {
+    const text = asText(section?.["description"]);
+    if (text) return text;
   }
   return null;
 }

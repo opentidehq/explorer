@@ -105,4 +105,42 @@ describe("languageServer", () => {
     expect(second).not.toBe(first);
     expect(second?.failed).toBeNull();
   });
+
+  it("replaces a failed server once, however many callers ask", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    const first = await languageServer(summaries);
+    first!.dispose();
+    const [a, b] = await Promise.all([
+      languageServer(summaries),
+      languageServer(summaries),
+    ]);
+    expect(a).not.toBe(first);
+    expect(b).toBe(a);
+    expect(FakeWorker.created).toBe(2);
+  });
+
+  it("asks again after a server error", async () => {
+    const fetch = vi
+      .fn<() => Promise<Response>>()
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockImplementation(async () => new Response("{}"));
+    vi.stubGlobal("fetch", fetch);
+    expect(await languageServer(summaries)).toBeNull();
+    expect(await languageServer(summaries)).not.toBeNull();
+  });
+
+  it("stops downloading a module that never starts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    );
+    FakeWorker.dead = true;
+    for (let i = 0; i < 6; i++) {
+      expect(await languageServer(summaries)).toBeNull();
+    }
+    expect(FakeWorker.created).toBe(3);
+  });
 });

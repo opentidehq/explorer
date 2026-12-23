@@ -219,6 +219,7 @@ describe("removeStaleExports", () => {
       for (const name of [
         "explorer.visibility.json",
         "explorer.search.json",
+        "vocab.index.json",
         "explorer.bundle.json",
         "explorer.vocab.json",
       ]) {

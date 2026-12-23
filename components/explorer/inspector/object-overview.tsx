@@ -29,8 +29,15 @@ import {
   objectDescription,
   ownTechniques,
 } from "@/lib/explorer/fields";
+import {
+  huntSearches,
+  platformQueries,
+  type RuleQuery,
+} from "@/lib/explorer/queries";
 import { resolveObjectTechniques } from "@/lib/graph/attack-mapping";
-import { parents } from "@/lib/opentide/graph";
+import { effectiveSignals, signalObjective } from "@/lib/opentide/graph";
+import { asRecord } from "@/lib/opentide/json";
+import { platformLabel } from "@/lib/opentide/platforms";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 import {
   flattenReferences,
@@ -195,29 +202,25 @@ function statusTone(status: string): "solid" | "accent" | "outline" {
  * and findings for the query show here as in the File tab.
  */
 function QueryPanel({
-  platform,
+  caption,
   query,
   document,
 }: {
-  platform: string;
-  query: string;
+  caption: string;
+  query: RuleQuery;
   document: ObjectAnalysis;
 }) {
   const { yaml, module, analysis, lsp, uri } = document;
   const panel = useMemo(() => {
     if (!yaml || !module || !analysis) return null;
-    const map = module.mapValueLines(
-      yaml,
-      ["configurations", platform, "query"],
-      query,
-    );
+    const map = module.mapValueLines(yaml, query.path, query.text);
     return map ? module.projectAnalysis(analysis, map) : null;
-  }, [yaml, module, analysis, platform, query]);
+  }, [yaml, module, analysis, query]);
   return (
     <CodePanel
-      code={query}
+      code={query.text}
       language="query"
-      caption={`${platform} · query`}
+      caption={caption}
       maxHeight="22rem"
       analysis={panel}
       hover={lsp && panel ? (position) => lsp.hover(uri, position) : null}
@@ -233,30 +236,33 @@ function Integrations({
   summary: BundleObjectSummary;
   body: ObjectBody;
 }) {
-  const configurations =
-    (body["configurations"] as Record<string, ObjectBody> | undefined) ?? {};
-  const entries = Object.entries(configurations);
-  const hasQuery = entries.some(
-    ([, config]) => typeof config?.["query"] === "string",
+  const entries = useMemo(
+    () =>
+      Object.entries(asRecord(body["configurations"]) ?? {}).map(
+        ([platform, config]) => ({
+          platform,
+          config: asRecord(config),
+          queries: platformQueries(body, platform),
+        }),
+      ),
+    [body],
   );
+  const hasQuery = entries.some(({ queries }) => queries.length > 0);
   // The language server starts only for a rule with a query to show.
   const document = useObjectAnalysis(summary, body, hasQuery);
   if (!entries.length) return null;
   return (
     <Section label="integrations" aside={String(entries.length)}>
       <div className="space-y-3">
-        {entries.map(([platform, config]) => {
+        {entries.map(({ platform, config, queries }) => {
           const status =
             typeof config?.["status"] === "string"
               ? (config["status"] as string)
               : null;
-          const query =
-            typeof config?.["query"] === "string"
-              ? (config["query"] as string)
-              : null;
           const extras = Object.entries(config ?? {}).filter(
             ([key, value]) =>
-              !["status", "query", "contributors"].includes(key) &&
+              !["status", "contributors"].includes(key) &&
+              !queries.some((query) => query.path[2] === key) &&
               (typeof value === "string" ||
                 typeof value === "number" ||
                 typeof value === "boolean"),
@@ -265,7 +271,7 @@ function Integrations({
             <div key={platform} className="space-y-2">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-semibold text-ink">
-                  {platform.replace(/_/g, " ")}
+                  {platformLabel(platform)}
                 </span>
                 {status ? (
                   <Tag tone={statusTone(status)}>{status.toLowerCase()}</Tag>
@@ -280,16 +286,48 @@ function Integrations({
                   ))}
                 </p>
               ) : null}
-              {query ? (
+              {queries.map((query) => (
                 <QueryPanel
-                  platform={platform}
-                  query={query.trim()}
+                  key={query.name}
+                  caption={`${platform} · ${query.name}`}
+                  query={query}
                   document={document}
                 />
-              ) : null}
+              ))}
             </div>
           );
         })}
+      </div>
+    </Section>
+  );
+}
+
+/** The hunts a rule's response suggests, each with why it is run. */
+function Hunts({
+  summary,
+  body,
+}: {
+  summary: BundleObjectSummary;
+  body: ObjectBody;
+}) {
+  const searches = useMemo(() => huntSearches(body), [body]);
+  const document = useObjectAnalysis(summary, body, searches.length > 0);
+  if (!searches.length) return null;
+  return (
+    <Section label="response searches" aside={String(searches.length)}>
+      <div className="space-y-3">
+        {searches.map((search) => (
+          <div key={search.name} className="space-y-2">
+            {search.purpose ? <Markdown>{search.purpose}</Markdown> : null}
+            <QueryPanel
+              caption={[platformLabel(search.system), search.language]
+                .filter(Boolean)
+                .join(" · ")}
+              query={search}
+              document={document}
+            />
+          </div>
+        ))}
       </div>
     </Section>
   );
@@ -448,9 +486,7 @@ export function ObjectOverview({
         : "its objective";
 
   const threat =
-    summary.type === "threat"
-      ? (body["threat"] as ObjectBody | undefined)
-      : undefined;
+    summary.type === "threat" ? asRecord(body["threat"]) : undefined;
   const surface = threat ? splitPillValues(threat["surface"]) : [];
   const terrain =
     typeof threat?.["terrain"] === "string"
@@ -458,22 +494,13 @@ export function ObjectOverview({
       : null;
   const actors = summary.type === "threat" ? summary.actors : [];
 
-  const objectiveSignals =
-    summary.type === "objective"
-      ? (
-          ((body["objective"] as ObjectBody | undefined)?.["signals"] as
-            | ObjectBody[]
-            | undefined) ?? []
-        )
-          .map((signal) => signal?.["uuid"])
-          .filter((uuid): uuid is string => typeof uuid === "string")
-      : [];
-  const parentObjectives =
+  const signals = effectiveSignals(catalog.graph, summary.uuid);
+  const defined = signals.filter((s) => !s.reused).map((s) => s.id);
+  const reused = signals.filter((s) => s.reused).map((s) => s.id);
+  const parentObjective =
     summary.type === "signal"
-      ? parents(catalog.graph, summary.uuid).filter(
-          (id) => catalog.summaries.get(id)?.type === "objective",
-        )
-      : [];
+      ? signalObjective(catalog.graph, summary.uuid)
+      : null;
 
   const facts = groups.facts.map((entry) => ({
     label: entry.field.label,
@@ -486,8 +513,8 @@ export function ObjectOverview({
 
   return (
     <div className="space-y-6">
-      {parentObjectives.length ? (
-        <RelatedRows label="part of" ids={parentObjectives} />
+      {parentObjective ? (
+        <RelatedRows label="part of" ids={[parentObjective]} />
       ) : null}
 
       {description ? (
@@ -551,14 +578,16 @@ export function ObjectOverview({
         </Section>
       ) : null}
 
-      {objectiveSignals.length ? (
-        <RelatedRows label="signals" ids={objectiveSignals} />
-      ) : null}
+      <RelatedRows label="signals" ids={defined} />
+      <RelatedRows label="reused signals" ids={reused} />
 
       <ObjectLogSources id={summary.uuid} />
 
       {summary.type === "rule" ? (
-        <Integrations summary={summary} body={body} />
+        <>
+          <Integrations summary={summary} body={body} />
+          <Hunts summary={summary} body={body} />
+        </>
       ) : null}
       {summary.type === "signal" ? (
         <Examples uuid={summary.uuid} examples={body["examples"]} />

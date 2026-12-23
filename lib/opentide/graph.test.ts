@@ -1,18 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  chainResolver,
-  chainingLinkRowKey,
-  chainingNeighbors,
-  chainsTabData,
   childs,
   createGraphContext,
+  effectiveSignals,
   getType,
-  inboundChainingSources,
-  keepActiveRules,
+  mentionedSignal,
+  ownTechniques,
   parents,
-  relationsList,
-  ruleDetectionSources,
-  ruleMapsViaSignal,
+  signalObjective,
   techniquesResolver,
 } from "./graph";
 import type { ModelsIndex, ObjectBody } from "./types";
@@ -26,7 +21,6 @@ const SIGNAL_RULE_ID = "c1ae62bb-7ce1-46cd-a131-39803832fa9e";
 function makeFixture(): {
   models: ModelsIndex;
   flatIndex: Record<string, ObjectBody>;
-  chaining: Record<string, Record<string, string[]>>;
 } {
   const threat: ObjectBody = {
     name: "Shai-Hulud",
@@ -90,13 +84,7 @@ function makeFixture(): {
     [SIGNAL_RULE_ID]: signalRule,
   };
 
-  const chaining = {
-    [THREAT_ID]: {
-      "atomicity::implements": ["d24f2b4a-80fc-4ee7-9293-3f6e9e3bbbe4"],
-    },
-  };
-
-  return { models, flatIndex, chaining };
+  return { models, flatIndex };
 }
 
 describe("graph engine", () => {
@@ -151,11 +139,11 @@ describe("graph engine", () => {
         rule: { [RULE_ID]: orphan },
       },
       flatIndex: { [RULE_ID]: orphan },
-      chaining: {},
     });
     expect(techniquesResolver(broken, RULE_ID)).toEqual([]);
     expect(childs(broken, missing)).toEqual([]);
-    expect(() => getType(broken, missing)).toThrow("UUID not in index");
+    expect(getType(broken, missing)).toBeNull();
+    expect(parents(broken, RULE_ID)).toEqual([]);
   });
 
   it("resolves techniques recursively", () => {
@@ -188,7 +176,6 @@ describe("graph engine", () => {
         },
       },
       flatIndex: { ...fixture.flatIndex, [ownObjectiveId]: objective },
-      chaining: fixture.chaining,
     });
 
     expect(techniquesResolver(ownCtx, ownObjectiveId)).toEqual([
@@ -198,157 +185,66 @@ describe("graph engine", () => {
     ]);
   });
 
-  it("filters deprecated rules", () => {
-    const deprecatedRule = "deprecated-rule";
-    fixture.models.rule[deprecatedRule] = {
-      metadata: { uuid: deprecatedRule, schema: "rule::1.0" },
-      detection_model: OBJECTIVE_ID,
-      configurations: {
-        sentinel: { status: "deprecated" },
-      },
+  it("finds the signal a rule on an objective points at in its text", () => {
+    const { models, flatIndex } = makeFixture();
+    const mentioning = {
+      ...flatIndex[RULE_ID],
+      description: `Implements ${SIGNAL_ID.toUpperCase()}`,
     };
-    fixture.flatIndex[deprecatedRule] = fixture.models.rule[deprecatedRule]!;
-
-    const active = keepActiveRules(ctx, [RULE_ID, deprecatedRule]);
-    expect(active).toEqual([RULE_ID]);
+    models.rule[RULE_ID] = flatIndex[RULE_ID] = mentioning;
+    const mentions = createGraphContext({ models, flatIndex });
+    expect(mentionedSignal(mentions, RULE_ID, OBJECTIVE_ID)).toBe(SIGNAL_ID);
+    expect(mentionedSignal(ctx, RULE_ID, OBJECTIVE_ID)).toBeNull();
   });
 
-  it("builds flat relation lists", () => {
-    const rel = relationsList(ctx, THREAT_ID, "flat", "downstream");
-    expect(rel["objective"]).toContain(OBJECTIVE_ID);
-    expect(rel["rule"]).toContain(RULE_ID);
-  });
-
-  it("counts relations", () => {
-    const counts = relationsList(ctx, THREAT_ID, "count", "downstream");
-    expect(counts["objective"]).toBeGreaterThan(0);
-  });
-
-  it("resolves chaining graph", () => {
-    const chain = chainResolver(ctx, THREAT_ID);
-    expect(chain[THREAT_ID]?.["atomicity::implements"]).toContain(
-      "d24f2b4a-80fc-4ee7-9293-3f6e9e3bbbe4",
-    );
-  });
-
-  it("collects chaining neighbors for a threat", () => {
-    const neighbors = chainingNeighbors(ctx, THREAT_ID);
-    expect(neighbors).toContain("d24f2b4a-80fc-4ee7-9293-3f6e9e3bbbe4");
-    expect(neighbors).not.toContain(THREAT_ID);
-  });
-
-  it("builds deduped chains tab rows without inbound or transitive dupes", () => {
-    const PARENT = "d5039f2c-9fcc-4ba3-ad6a-da8c891ba745";
-    const CHILD = "86f62c3a-6556-4a64-a9f5-a79168ad42d9";
-    const GRANDCHILD = "cce22952-735a-4255-8319-e5e44aef9d85";
-    const SPEAR = "dd5d942c-bac4-4000-b9a6-ca4fef6cfb84";
-
-    const parent: ObjectBody = {
-      name: "Abuse of Windows Utilities",
-      metadata: { uuid: PARENT, schema: "threat::1.0" },
-      threat: {},
+  it("resolves references whatever their case, to the id the bundle uses", () => {
+    const { models, flatIndex } = makeFixture();
+    models.rule[RULE_ID] = flatIndex[RULE_ID] = {
+      ...flatIndex[RULE_ID],
+      detection_model: OBJECTIVE_ID.toUpperCase(),
     };
-    const child: ObjectBody = {
-      name: "Abuse Windows Utilities to Side-Load Malicious DLLs",
-      metadata: { uuid: CHILD, schema: "threat::1.0" },
-      threat: {
-        chaining: [
-          {
-            relation: "atomicity::implements",
-            vector: PARENT,
-          },
-        ],
-      },
-    };
-    const grandchild: ObjectBody = {
-      name: "Windows startup folder abused by malware",
-      metadata: { uuid: GRANDCHILD, schema: "threat::1.0" },
-      threat: {
-        chaining: [
-          {
-            relation: "sequence::succeeds",
-            vector: SPEAR,
-          },
-          {
-            relation: "atomicity::implements",
-            vector: CHILD,
-          },
-        ],
-      },
-    };
-
-    const chainCtx = createGraphContext({
-      models: {
-        threat: { [PARENT]: parent, [CHILD]: child, [GRANDCHILD]: grandchild },
-        objective: {},
-        signal: {},
-        rule: {},
-      },
-      flatIndex: { [PARENT]: parent, [CHILD]: child, [GRANDCHILD]: grandchild },
-      chaining: {
-        [CHILD]: { "atomicity::implements": [PARENT] },
-        [GRANDCHILD]: {
-          "sequence::succeeds": [SPEAR],
-          "atomicity::implements": [CHILD],
-        },
-      },
-    });
-
-    const childLinks = (child.threat as ObjectBody)
-      .chaining as Array<ObjectBody>;
-    const childTab = chainsTabData(chainCtx, CHILD, childLinks);
-    expect(childTab.count).toBe(1);
-    expect(childTab.relatedChainIds).toEqual([]);
-
-    const grandchildLinks = (grandchild.threat as ObjectBody)
-      .chaining as Array<ObjectBody>;
-    const grandchildTab = chainsTabData(chainCtx, GRANDCHILD, grandchildLinks);
-    expect(grandchildTab.count).toBe(2);
-    expect(grandchildTab.relatedChainIds).not.toContain(PARENT);
-
-    const parentTab = chainsTabData(chainCtx, PARENT, []);
-    expect(parentTab.relatedChainIds).toContain(CHILD);
-    expect(parentTab.relatedChainIds).not.toContain(GRANDCHILD);
-    expect(inboundChainingSources(chainCtx, PARENT)).toEqual([CHILD]);
+    const cased = createGraphContext({ models, flatIndex });
+    expect(parents(cased, RULE_ID)).toEqual([OBJECTIVE_ID]);
+    expect(childs(cased, OBJECTIVE_ID)).toContain(RULE_ID);
+    expect(techniquesResolver(cased, RULE_ID)).toContain("T1059.007");
   });
 
-  it("preserves duplicate chaining links and yields unique row keys", () => {
-    const vector = "2d7ed070-e5c5-4796-b150-ea1d02ed1785";
-    const links: Array<ObjectBody> = [
-      {
-        relation: "atomicity::implemented",
-        vector,
-        description: "First entry",
+  it("survives a cycle of parent signals and malformed sections", () => {
+    const a: ObjectBody = { parent: "b", _objective: 7 };
+    const b: ObjectBody = { parent: "a" };
+    const objective: ObjectBody = { objective: "text", metadata: null };
+    const models: ModelsIndex = {
+      threat: { t: { threat: [] } },
+      objective: {
+        o: objective,
+        p: { objective: { signals: {}, threats: 4 } },
       },
-      {
-        relation: "atomicity::implemented",
-        vector,
-        description: "Duplicate relation+vector",
-      },
-    ];
-
-    const tab = chainsTabData(ctx, THREAT_ID, links);
-    expect(tab.chainingLinks).toHaveLength(2);
-    expect(tab.count).toBe(2);
-
-    const keys = tab.chainingLinks.map((link, index) =>
-      chainingLinkRowKey(link, index),
-    );
-    expect(new Set(keys).size).toBe(2);
+      signal: { a, b },
+      rule: { r: { detection_model: { uuid: "o" } } },
+    };
+    const flatIndex = Object.assign({}, ...Object.values(models));
+    const odd = createGraphContext({ models, flatIndex });
+    for (const id of Object.keys(flatIndex)) {
+      expect(techniquesResolver(odd, id)).toEqual([]);
+    }
+    expect(parents(odd, "a")).toEqual(["b"]);
+    expect(signalObjective(odd, "a")).toBeNull();
+    // Names of Object's own members are ids like any other: absent.
+    expect(getType(odd, "constructor")).toBeNull();
+    expect(childs(odd, "__proto__")).toEqual([]);
   });
+});
 
-  it("routes signal-mapped rules through their signal parent", () => {
-    expect(ruleMapsViaSignal(ctx, SIGNAL_RULE_ID, OBJECTIVE_ID)).toBe(
-      SIGNAL_ID,
-    );
-    expect(ruleMapsViaSignal(ctx, RULE_ID, OBJECTIVE_ID)).toBeNull();
-
-    expect(ruleDetectionSources(ctx, SIGNAL_RULE_ID)).toEqual([
-      { sourceId: SIGNAL_ID, label: "rule" },
+describe("ownTechniques", () => {
+  it("reads whichever key the schema uses, as ATT&CK writes ids", () => {
+    const own = (section: ObjectBody) =>
+      ownTechniques("threat", { threat: section });
+    expect(own({ mitre_attack: ["t1059.001 ", "T1059.001"] })).toEqual([
+      "T1059.001",
     ]);
-    expect(ruleDetectionSources(ctx, RULE_ID)).toEqual([
-      { sourceId: OBJECTIVE_ID, label: "detects" },
-    ]);
+    expect(own({ mitre_attack: [], "att&ck": ["T1"] })).toEqual(["T1"]);
+    expect(own({ attack: [null, 3] })).toEqual([]);
+    expect(ownTechniques("rule", { techniques: ["T2"] })).toEqual(["T2"]);
   });
 });
 
@@ -357,7 +253,7 @@ describe("signal objectives", () => {
 
   /** Signals as the generator writes them: the spec's `parent` is a parent signal. */
   function specContext() {
-    const { models, flatIndex, chaining } = makeFixture();
+    const { models, flatIndex } = makeFixture();
     const signal: ObjectBody = {
       name: "Package Manager Install",
       metadata: { uuid: SIGNAL_ID, schema: "signal::1.0" },
@@ -372,7 +268,7 @@ describe("signal objectives", () => {
     models.signal = { [SIGNAL_ID]: signal, [CHILD_SIGNAL_ID]: child };
     flatIndex[SIGNAL_ID] = signal;
     flatIndex[CHILD_SIGNAL_ID] = child;
-    return createGraphContext({ models, flatIndex, chaining });
+    return createGraphContext({ models, flatIndex });
   }
 
   it("reads a signal's objective from its own key, and keeps its parent signal", () => {
@@ -383,7 +279,7 @@ describe("signal objectives", () => {
       expect.arrayContaining([SIGNAL_ID, CHILD_SIGNAL_ID]),
     );
     expect(childs(ctx, SIGNAL_ID)).toContain(CHILD_SIGNAL_ID);
-    expect(techniquesResolver(ctx, CHILD_SIGNAL_ID, true)).toEqual([
+    expect(techniquesResolver(ctx, CHILD_SIGNAL_ID)).toEqual([
       "T1195.001",
       "T1059.007",
     ]);
@@ -395,19 +291,27 @@ describe("signal objectives", () => {
     expect(parents(ctx, SIGNAL_ID)).toEqual([OBJECTIVE_ID]);
 
     const spec = specContext();
-    delete spec.flatIndex[CHILD_SIGNAL_ID]!["_objective"];
-    expect(parents(spec, CHILD_SIGNAL_ID)).toEqual([SIGNAL_ID]);
+    delete spec.models.signal[CHILD_SIGNAL_ID]!["_objective"];
+    const orphan = createGraphContext(spec);
+    expect(parents(orphan, CHILD_SIGNAL_ID)).toEqual([SIGNAL_ID]);
   });
 
   it("adds a rule's own techniques to those of what it implements", () => {
-    const { models, flatIndex, chaining } = makeFixture();
+    const { models, flatIndex } = makeFixture();
     flatIndex[RULE_ID] = { ...flatIndex[RULE_ID], techniques: ["T1003"] };
     models.rule[RULE_ID] = flatIndex[RULE_ID]!;
-    const ctx = createGraphContext({ models, flatIndex, chaining });
-    expect(techniquesResolver(ctx, RULE_ID, true)).toEqual([
+    const ctx = createGraphContext({ models, flatIndex });
+    expect(techniquesResolver(ctx, RULE_ID)).toEqual([
       "T1003",
       "T1195.001",
       "T1059.007",
+    ]);
+  });
+
+  it("lists an objective's signals in its order, each once", () => {
+    expect(effectiveSignals(specContext(), OBJECTIVE_ID)).toEqual([
+      { id: SIGNAL_ID, reused: false },
+      { id: CHILD_SIGNAL_ID, reused: false },
     ]);
   });
 });

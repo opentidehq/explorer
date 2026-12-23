@@ -22,8 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The opentide release the explorer runs, and its artifact's sha256 (from `SHA256SUMS`). */
 export const LSP_PIN = {
-  version: "1.2.0",
-  sha256: "1122d4724d39efcb760f251f9c7e684cad0fcd66a9911c6c45da2b28033ab8b6",
+  version: "1.4.1",
+  sha256: "6da17d77d0401027049841551e525d56b254c9bd802ad2a5bea5c2fc42f2c7ef",
 };
 
 /** @param {string} version */

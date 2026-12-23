@@ -1,8 +1,20 @@
-import type { ObjectType } from "@/lib/opentide/types";
+import { platformId } from "@/lib/opentide/platforms";
+import { OBJECT_TYPES, type ObjectType } from "@/lib/opentide/types";
+import {
+  isJoiner,
+  joinTokens,
+  parseClause,
+  searchField,
+  tokenize,
+  writeClause,
+  type Clause,
+  type ClauseOperator,
+  type SearchField,
+} from "@/lib/search/tokens";
 
 export type RelationMode = "match-only" | "include-neighbors" | "include-chain";
 
-export type ClauseOperator = ":" | "!=";
+export type { ClauseOperator };
 
 export type DeployTarget = "staging" | "production";
 
@@ -75,62 +87,26 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   groups: [],
 };
 
-const OBJECT_TYPES = new Set<ObjectType>([
-  "threat",
-  "objective",
-  "signal",
-  "rule",
+/** `reach:` values, with the spellings earlier versions and the docs used. */
+const REACH_ALIASES = new Map<string, RelationMode>([
+  ["matches", "match-only"],
+  ["match", "match-only"],
+  ["match-only", "match-only"],
+  ["neighbours", "include-neighbors"],
+  ["neighbour", "include-neighbors"],
+  ["neighbors", "include-neighbors"],
+  ["neighbor", "include-neighbors"],
+  ["chains", "include-chain"],
+  ["chain", "include-chain"],
+  ["detection-chain", "include-chain"],
 ]);
 
-/** `reach:` values, with the spellings earlier versions and the docs used. */
-const REACH_ALIASES: Record<string, RelationMode> = {
-  matches: "match-only",
-  match: "match-only",
-  "match-only": "match-only",
-  neighbours: "include-neighbors",
-  neighbour: "include-neighbors",
-  neighbors: "include-neighbors",
-  neighbor: "include-neighbors",
-  chains: "include-chain",
-  chain: "include-chain",
-  "detection-chain": "include-chain",
-};
-
 /** How each reach is written in a search. */
-export const REACH_VALUE: Record<RelationMode, string> = {
+const REACH_VALUE: Record<RelationMode, string> = {
   "match-only": "matches",
   "include-neighbors": "neighbours",
   "include-chain": "chains",
 };
-
-function parseReach(raw: string): RelationMode | undefined {
-  return REACH_ALIASES[raw.toLowerCase().replace(/_/g, "-")];
-}
-
-/** Field names that may appear before `:` or `!=`, aliases included. */
-const FIELD_ALIASES: Record<string, string[]> = {
-  technique: ["technique", "attack", "att&ck"],
-  reach: ["reach", "relation", "mode"],
-};
-
-const FILTER_FIELD_KEYS = [
-  "type",
-  "platform",
-  "status",
-  ...FIELD_ALIASES.technique!,
-  "actor",
-  "uuid",
-  "schema",
-  "tlp",
-  ...FIELD_ALIASES.reach!,
-  "deploy",
-];
-
-/** Fields `!=` applies to; reach is a setting, not a property of an object. */
-export function supportsNegation(field: string): boolean {
-  const key = field.toLowerCase();
-  return FILTER_FIELD_KEYS.includes(key) && !FIELD_ALIASES.reach!.includes(key);
-}
 
 function emptyClauseSet(): ClauseSet {
   return {
@@ -154,146 +130,76 @@ interface Settings {
   relationMode: RelationMode;
 }
 
-/** Apply `key:raw`; false when the value means nothing for the field, so it stays text. */
-function includeClause(
-  key: string,
-  raw: string,
+/** The list each value field's clauses go into, on either side. */
+const VALUE_LISTS = {
+  type: "types",
+  platform: "platforms",
+  status: "statuses",
+  technique: "techniques",
+  actor: "actors",
+  schema: "schemas",
+  tlp: "tlps",
+  uuid: "uuids",
+} as const satisfies Partial<Record<SearchField, keyof ExcludedValues>>;
+
+type ValueField = keyof typeof VALUE_LISTS;
+
+const VALUE_FIELDS = Object.keys(VALUE_LISTS) as ValueField[];
+
+const UPPERCASE_FIELDS = new Set<SearchField>(["status", "technique", "tlp"]);
+
+/** Apply a clause; false when its value means nothing for the field, so it stays text. */
+function applyClause(
+  { field, op, value }: Clause,
   acc: ClauseSet,
   settings: Settings,
 ): boolean {
-  const value = raw.toLowerCase();
-
-  switch (key) {
-    case "type":
-      if (!OBJECT_TYPES.has(value as ObjectType)) return false;
-      acc.types.push(value as ObjectType);
-      return true;
-    case "platform":
-      acc.platforms.push(raw);
-      return true;
-    case "status":
-      // The status an object shows; where a rule is deployed is `deploy:`.
-      acc.statuses.push(raw.toUpperCase());
-      return true;
-    case "technique":
-    case "attack":
-    case "att&ck":
-      acc.techniques.push(raw.toUpperCase());
-      return true;
-    case "actor":
-      acc.actors.push(raw);
-      return true;
-    case "schema":
-      acc.schemas.push(raw);
-      return true;
-    case "tlp":
-      acc.tlps.push(raw.toUpperCase());
-      return true;
-    case "uuid":
-      acc.uuids.push(raw);
-      return true;
-    case "reach":
-    case "relation":
-    case "mode": {
-      const mode = parseReach(raw);
-      if (!mode) return false;
-      settings.relationMode = mode;
-      return true;
-    }
-    case "deploy":
-      if (value === "staging") acc.stagingOnly = true;
-      else if (value === "production") acc.productionOnly = true;
-      else return false;
-      return true;
+  const lower = value.toLowerCase();
+  if (field === "reach") {
+    // `reach!=…` means nothing: left in the text it matches nothing, rather than being
+    // dropped without a word.
+    const mode = REACH_ALIASES.get(lower.replace(/_/g, "-"));
+    if (!mode || op === "!=") return false;
+    settings.relationMode = mode;
+    return true;
   }
-  return false;
+  if (field === "deploy") {
+    if (lower !== "staging" && lower !== "production") return false;
+    if (op === "!=") acc.exclude.deploy.push(lower);
+    else if (lower === "staging") acc.stagingOnly = true;
+    else acc.productionOnly = true;
+    return true;
+  }
+  if (field === "type" && !OBJECT_TYPES.includes(lower as ObjectType)) {
+    return false;
+  }
+  const list: string[] = (op === ":" ? acc : acc.exclude)[VALUE_LISTS[field]];
+  list.push(
+    field === "type"
+      ? lower
+      : UPPERCASE_FIELDS.has(field)
+        ? value.toUpperCase()
+        : value,
+  );
+  return true;
 }
 
-/** Apply `key!=raw`; false when the value means nothing for the field, so it stays text. */
-function excludeClause(key: string, raw: string, ex: ExcludedValues): boolean {
-  const value = raw.toLowerCase();
-
-  switch (key) {
-    case "type":
-      if (!OBJECT_TYPES.has(value as ObjectType)) return false;
-      ex.types.push(value as ObjectType);
-      return true;
-    case "platform":
-      ex.platforms.push(raw);
-      return true;
-    case "status":
-      ex.statuses.push(raw.toUpperCase());
-      return true;
-    case "technique":
-    case "attack":
-    case "att&ck":
-      ex.techniques.push(raw.toUpperCase());
-      return true;
-    case "actor":
-      ex.actors.push(raw);
-      return true;
-    case "schema":
-      ex.schemas.push(raw);
-      return true;
-    case "tlp":
-      ex.tlps.push(raw.toUpperCase());
-      return true;
-    case "uuid":
-      ex.uuids.push(raw);
-      return true;
-    case "deploy":
-      if (value !== "staging" && value !== "production") return false;
-      ex.deploy.push(value);
-      return true;
-  }
-  // `reach!=…` means nothing: it stays in the text, where it matches nothing, rather than
-  // being dropped without a word.
-  return false;
-}
-
-/**
- * Space-delimited tokens; a quoted run is part of its token whatever it holds, so
- * `actor:"APT 29"` and `"command and control"` are one token each.
- */
-const TOKEN_RE = /(?:[^\s"]+|"[^"]*"?)+/g;
-
-/** AND/OR in capitals join clauses; in any other case they are skipped, as they always were. */
-const JOINER_RE = /^(?:AND|OR)$/;
+/** AND/OR in any case but capitals: skipped, as it always was. */
 const SKIPPED_JOINER_RE = /^(?:and|or)$/i;
 
-/** A whole token that is a clause: a known field, an operator and a value. */
-const CLAUSE_RE = new RegExp(
-  `^(${FILTER_FIELD_KEYS.map(escapeRegExp).join("|")})(:|!=)([^\\s"]+|"[^"]+")$`,
-  "i",
-);
-
 /** A field and operator with no value yet: being typed, so neither clause nor text. */
-const INCOMPLETE_RE = /^[\w&]+(:|!=)$/;
+const INCOMPLETE_RE = /^[\w&]+(?::|!=)"?$/;
 
 function tokensOf(input: string): string[] {
-  return [...input.matchAll(TOKEN_RE)].map(([token]) => token);
-}
-
-/** Apply a token as a clause; false when it is not one, or names a value that means nothing. */
-function applyClause(
-  token: string,
-  acc: ClauseSet,
-  settings: Settings,
-): boolean {
-  const match = CLAUSE_RE.exec(token);
-  if (!match) return false;
-  const key = match[1]!.toLowerCase();
-  const raw = match[3]!.replace(/^"|"$/g, "");
-  return match[2] === ":"
-    ? includeClause(key, raw, acc, settings)
-    : excludeClause(key, raw, acc.exclude);
+  return tokenize(input).map((token) => token.text);
 }
 
 function parseClauseSet(tokens: string[], settings: Settings): ClauseSet {
   const set = emptyClauseSet();
   const text: string[] = [];
   for (const token of tokens) {
-    if (applyClause(token, set, settings)) continue;
+    const clause = parseClause(token);
+    if (clause && applyClause(clause, set, settings)) continue;
     if (!INCOMPLETE_RE.test(token)) text.push(token);
   }
   set.query = text.join(" ");
@@ -314,19 +220,14 @@ function isEmptyClauseSet(set: ClauseSet): boolean {
 function mergeClauseSets(sets: ClauseSet[]): ClauseSet {
   const merged = emptyClauseSet();
   for (const set of sets) {
-    merged.types.push(...set.types);
-    merged.platforms.push(...set.platforms);
-    merged.statuses.push(...set.statuses);
-    merged.techniques.push(...set.techniques);
-    merged.actors.push(...set.actors);
-    merged.schemas.push(...set.schemas);
-    merged.tlps.push(...set.tlps);
-    merged.uuids.push(...set.uuids);
+    for (const field of VALUE_FIELDS) {
+      const list = VALUE_LISTS[field];
+      (merged[list] as string[]).push(...set[list]);
+      (merged.exclude[list] as string[]).push(...set.exclude[list]);
+    }
+    merged.exclude.deploy.push(...set.exclude.deploy);
     merged.stagingOnly ||= set.stagingOnly;
     merged.productionOnly ||= set.productionOnly;
-    for (const key of Object.keys(merged.exclude) as (keyof ExcludedValues)[]) {
-      (merged.exclude[key] as string[]).push(...set.exclude[key]);
-    }
   }
   merged.query = sets
     .map((set) => set.query)
@@ -344,7 +245,7 @@ function splitAtJoiners(tokens: string[]): string[][][] {
     part = [];
   };
   for (const token of tokens) {
-    if (!JOINER_RE.test(token)) {
+    if (!isJoiner(token)) {
       if (!SKIPPED_JOINER_RE.test(token)) part.push(token);
       continue;
     }
@@ -383,100 +284,47 @@ export function parseFilterTokens(input: string): CatalogFilters {
   };
 }
 
-function exclusionCount(exclude: ExcludedValues): number {
-  return Object.values(exclude).reduce(
-    (sum, values: unknown[]) => sum + values.length,
-    0,
+export function activeFilterCount(filters: CatalogFilters): number {
+  const lists = [
+    ...VALUE_FIELDS.map((field) => filters[VALUE_LISTS[field]]),
+    ...Object.values(filters.exclude),
+  ];
+  return (
+    lists.reduce((sum, values) => sum + values.length, 0) +
+    [
+      filters.query !== "",
+      filters.relationMode !== DEFAULT_FILTERS.relationMode,
+      filters.stagingOnly,
+      filters.productionOnly,
+    ].filter(Boolean).length
   );
 }
 
-export function activeFilterCount(filters: CatalogFilters): number {
-  let count = 0;
-  if (filters.query) count += 1;
-  count += filters.uuids.length;
-  count += filters.types.length;
-  count += filters.platforms.length;
-  count += filters.statuses.length;
-  count += filters.techniques.length;
-  count += filters.actors.length;
-  count += filters.schemas.length;
-  count += filters.tlps.length;
-  if (filters.relationMode !== DEFAULT_FILTERS.relationMode) count += 1;
-  if (filters.stagingOnly) count += 1;
-  if (filters.productionOnly) count += 1;
-  count += exclusionCount(filters.exclude);
-  return count;
+/** Whether two values of a field mean the same, however they are written. */
+function sameValue(field: SearchField, a: string, b: string): boolean {
+  return field === "platform"
+    ? platformId(a) === platformId(b)
+    : a.toLowerCase() === b.toLowerCase();
 }
 
-function clauseText(field: string, op: ClauseOperator, value: string): string {
-  return `${field}${op}${/\s/.test(value) ? `"${value}"` : value}`;
-}
-
-function formatClauseSet(set: ClauseSet): string[] {
-  const parts: string[] = [];
-  const add = (field: string, op: ClauseOperator, values: string[]) => {
-    for (const value of values) parts.push(clauseText(field, op, value));
-  };
-
-  add("type", ":", set.types);
-  add("platform", ":", set.platforms);
-  add("status", ":", set.statuses);
-  add("technique", ":", set.techniques);
-  add("actor", ":", set.actors);
-  add("schema", ":", set.schemas);
-  add("tlp", ":", set.tlps);
-  add("uuid", ":", set.uuids);
-  if (set.stagingOnly) add("deploy", ":", ["staging"]);
-  if (set.productionOnly) add("deploy", ":", ["production"]);
-
-  const ex = set.exclude;
-  add("type", "!=", ex.types);
-  add("platform", "!=", ex.platforms);
-  add("status", "!=", ex.statuses);
-  add("technique", "!=", ex.techniques);
-  add("actor", "!=", ex.actors);
-  add("schema", "!=", ex.schemas);
-  add("tlp", "!=", ex.tlps);
-  add("uuid", "!=", ex.uuids);
-  add("deploy", "!=", ex.deploy);
-
-  if (set.query.trim()) parts.push(set.query.trim());
-  return parts;
-}
-
-/** Serialize structured filters back into search input that parses to the same filters. */
-export function formatFilterTokens(filters: CatalogFilters): string {
-  const parts = filters.groups.length
-    ? [
-        filters.groups
-          .map((group) =>
-            group.map((set) => formatClauseSet(set).join(" ")).join(" AND "),
-          )
-          .join(" OR "),
-      ]
-    : formatClauseSet(filters);
-  if (filters.relationMode !== DEFAULT_FILTERS.relationMode) {
-    parts.push(clauseText("reach", ":", REACH_VALUE[filters.relationMode]));
-  }
-  return parts.join(" ");
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Matches `field:value` (any alias of the field, quoted or not) as a whole token. */
-function clausePattern(
-  field: string,
+/** A test for the tokens that write a clause, by any alias of its field, quoted or not. */
+function writes(
+  name: string,
   value: string,
   op: ClauseOperator,
-): RegExp {
-  const names = (FIELD_ALIASES[field] ?? [field]).map(escapeRegExp).join("|");
-  const v = escapeRegExp(value);
-  return new RegExp(
-    `(^|\\s)(?:${names})${escapeRegExp(op)}(?:"${v}"|${v})(?=\\s|$)`,
-    "i",
-  );
+): (token: string) => boolean {
+  const field = searchField(name);
+  // Values lose their quotes when written: compare them without.
+  const wanted = value.replaceAll('"', "");
+  return (token) => {
+    const clause = parseClause(token);
+    return (
+      clause !== null &&
+      clause.field === field &&
+      clause.op === op &&
+      sameValue(clause.field, clause.value, wanted)
+    );
+  };
 }
 
 export function hasClause(
@@ -485,94 +333,84 @@ export function hasClause(
   value: string,
   op: ClauseOperator = ":",
 ): boolean {
-  return clausePattern(field, value, op).test(query);
+  return tokensOf(query).some(writes(field, value, op));
 }
 
 /** Add `field:value` (or `field!=value`) to a search, or take it out when it is there. */
 export function toggleClause(
   query: string,
-  field: string,
+  name: string,
   value: string,
   op: ClauseOperator = ":",
 ): string {
-  const pattern = clausePattern(field, value, op);
-  if (pattern.test(query)) {
-    return query
-      .replace(new RegExp(pattern.source, "gi"), " ")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-  const clause = clauseText(field, op, value);
   const tokens = tokensOf(query);
-  if (!tokens.includes("OR")) return `${query.trim()} ${clause}`.trim();
+  const isIt = writes(name, value, op);
+  if (tokens.some(isIt)) {
+    return joinTokens(tokens.filter((token) => !isIt(token)));
+  }
+  const field = searchField(name);
+  if (!field) return query;
+  const clause = writeClause({ field, op, value });
   // AND binds tighter than OR: the clause joins every alternative, or it would narrow only
   // the last one.
-  const out: string[] = [];
-  for (const token of tokens) {
-    if (token === "OR") out.push(clause);
-    out.push(token);
-  }
-  out.push(clause);
-  return out.join(" ");
+  return joinTokens([
+    ...tokens.flatMap((token) => (token === "OR" ? [clause, token] : token)),
+    clause,
+  ]);
 }
 
 /**
  * Remove the free-text part of a search and keep its clauses, untouched and in order, with
- * the AND/OR between them. A joiner left with nothing on one side goes; of two that meet,
- * OR stays, since the part between them is gone, not the alternative.
+ * the AND/OR between them.
  */
 export function withoutFreeText(query: string): string {
-  const kept: string[] = [];
   const settings: Settings = { relationMode: DEFAULT_FILTERS.relationMode };
-  for (const token of tokensOf(query)) {
-    if (JOINER_RE.test(token)) {
-      const last = kept.at(-1);
-      if (!last) continue;
-      if (JOINER_RE.test(last)) {
-        if (token === "OR") kept[kept.length - 1] = token;
-        continue;
-      }
-      kept.push(token);
-    } else if (applyClause(token, emptyClauseSet(), settings)) {
-      kept.push(token);
-    }
-  }
-  if (kept.length && JOINER_RE.test(kept.at(-1)!)) kept.pop();
-  return kept.join(" ");
+  return joinTokens(
+    tokensOf(query).filter((token) => {
+      const clause = parseClause(token);
+      return (
+        isJoiner(token) ||
+        (clause !== null && applyClause(clause, emptyClauseSet(), settings))
+      );
+    }),
+  );
 }
 
 /** Set how far matches reach: replaces any `reach:` clause; the default needs none. */
 export function withReach(query: string, mode: RelationMode): string {
-  const names = FIELD_ALIASES.reach!.join("|");
-  const stripped = query
-    .replace(new RegExp(`(^|\\s)(?:${names}):\\S+(?=\\s|$)`, "gi"), " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (mode === DEFAULT_FILTERS.relationMode) return stripped;
-  return `${stripped} reach:${REACH_VALUE[mode]}`.trim();
+  const rest = tokensOf(query).filter((token) => {
+    const clause = parseClause(token);
+    return clause?.field !== "reach" || clause.op !== ":";
+  });
+  if (mode !== DEFAULT_FILTERS.relationMode) {
+    rest.push(
+      writeClause({ field: "reach", op: ":", value: REACH_VALUE[mode] }),
+    );
+  }
+  return joinTokens(rest);
 }
-
-const UUID_CLAUSE_RE = /^uuid:./i;
-const ANY_UUID_CLAUSE_RE = /^uuid(?::|!=)/i;
 
 /** The search's `uuid:` values, in order. */
 export function uuidClauses(query: string): string[] {
-  return tokensOf(query)
-    .filter((token) => UUID_CLAUSE_RE.test(token))
-    .map((token) => token.slice(5).replace(/^"|"$/g, ""));
+  return tokensOf(query).flatMap((token) => {
+    const clause = parseClause(token);
+    return clause?.field === "uuid" && clause.op === ":" ? clause.value : [];
+  });
 }
 
 /**
  * The search narrowed to `uuids` (alternatives of one field), in place of any `uuid:` or
- * `uuid!=` it had (an exclusion would hide part of the set); the rest stays. A search with OR is replaced, since the set would narrow only one of
- * its alternatives. No uuids: the `uuid:` clauses go.
+ * `uuid!=` it had (an exclusion would hide part of the set); the rest stays. A search with
+ * OR is replaced, since the set would narrow only one of its alternatives. No uuids: the
+ * `uuid:` clauses go.
  */
 export function withUuids(query: string, uuids: readonly string[]): string {
   const tokens = tokensOf(query);
   const rest = tokens.includes("OR")
     ? []
-    : tokens.filter((token) => !ANY_UUID_CLAUSE_RE.test(token));
-  return [...rest, ...uuids.map((uuid) => clauseText("uuid", ":", uuid))]
-    .join(" ")
-    .trim();
+    : tokens.filter((token) => parseClause(token)?.field !== "uuid");
+  return joinTokens([
+    ...rest,
+    ...uuids.map((value) => writeClause({ field: "uuid", op: ":", value })),
+  ]);
 }
