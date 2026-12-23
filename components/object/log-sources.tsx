@@ -15,6 +15,8 @@ const HOW: Record<LogSourceUse, string> = {
   objective: "named by a signal",
 };
 
+const system = (name: string) => (name ? `${platformLabel(name)}, ` : "");
+
 /**
  * The log sources an object uses, from the library's visibility export. One a query reads and
  * nobody declared is named too: it is what a rule may be missing. Nothing without an export.
@@ -27,7 +29,6 @@ export function LogSources({ id }: { id: string }) {
     rules.includes(id),
   );
   if (!declared.length && !undeclared.length) return null;
-  const system = (name: string) => (name ? `${platformLabel(name)}, ` : "");
   return (
     <Section title="Log sources" count={declared.length + undeclared.length}>
       <ul className="ob-sources">

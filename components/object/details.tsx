@@ -123,11 +123,14 @@ export function OtherFields({ summary, body }: ObjectProps) {
   );
 }
 
+const textFact = (
+  label: string,
+  value: string | null | undefined,
+): Fact | null => (value ? { label, node: value } : null);
+
 /** Who wrote the file, when, and how far it may travel. */
 export function provenance({ summary, body }: ObjectProps): Array<Fact | null> {
   const metadata = asRecord(body["metadata"]) ?? {};
-  const text = (label: string, value: string | null | undefined) =>
-    value ? { label, node: value } : null;
   const created = dayText(metadata["created"]);
   const modified = dayText(metadata["modified"]);
   const term = (label: string, path: string, vocab: string, value?: string) =>
@@ -140,13 +143,16 @@ export function provenance({ summary, body }: ObjectProps): Array<Fact | null> {
         }
       : null;
   return [
-    text("Changed", modified === created ? null : modified),
-    text("Created", created),
-    text("Author", asText(metadata["author"])),
-    text("Organisation", asText(asRecord(metadata["organisation"])?.["name"])),
-    text("Contributors", asStrings(metadata["contributors"]).join(", ")),
+    textFact("Changed", modified === created ? null : modified),
+    textFact("Created", created),
+    textFact("Author", asText(metadata["author"])),
+    textFact(
+      "Organisation",
+      asText(asRecord(metadata["organisation"])?.["name"]),
+    ),
+    textFact("Contributors", asStrings(metadata["contributors"]).join(", ")),
     term("TLP", "metadata.tlp", "tlp", summary.tlp),
-    text("Version", summary.version ? String(summary.version) : null),
-    text("Schema", summary.schema),
+    textFact("Version", summary.version ? String(summary.version) : null),
+    textFact("Schema", summary.schema),
   ];
 }

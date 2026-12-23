@@ -182,15 +182,15 @@ export function CodeLines({
   }, [lines]);
   const all = chunks.length === 1;
   const { ref, painted } = usePainted(chunks.length, all);
-  const inChunk = (line: number, from: number, size: number) =>
-    line >= from && line < from + size;
 
   return (
     <span className="code-lines" ref={ref} data-long={all ? undefined : ""}>
       {chunks.map((part, k) => {
         const from = k * CHUNK;
         const own = <T,>(line: number | undefined, value: T) =>
-          line !== undefined && inChunk(line, from, part.length) ? value : null;
+          line !== undefined && line >= from && line < from + part.length
+            ? value
+            : null;
         return (
           <span
             key={k}

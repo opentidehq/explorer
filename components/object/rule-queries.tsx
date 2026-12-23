@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { ObjectAnalysis } from "@/components/code/use-object-analysis";
 import { RawFields } from "@/components/object/details";
 import { sentence, type ObjectProps } from "@/components/object/parts";
@@ -35,7 +42,6 @@ function PlatformTabs({
   panel: string;
   onShow: (platform: string) => void;
 }) {
-  const list = useRef<HTMLSpanElement>(null);
   if (platforms.length === 1) {
     return (
       <span className="ob-platform">
@@ -53,20 +59,10 @@ function PlatformTabs({
     }[event.key];
     if (to === undefined) return;
     event.preventDefault();
-    const index = to % platforms.length;
-    onShow(platforms.at(index)!);
-    list.current
-      ?.querySelectorAll<HTMLElement>("[role=tab]")
-      .item((index + platforms.length) % platforms.length)
-      .focus();
+    onShow(platforms.at(to % platforms.length)!);
   };
   return (
-    <span
-      ref={list}
-      className="ob-platform-tabs"
-      role="tablist"
-      aria-label="Platform"
-    >
+    <span className="ob-platform-tabs" role="tablist" aria-label="Platform">
       {platforms.map((platform) => (
         <button
           key={platform}
@@ -104,6 +100,14 @@ export function RuleQueries({
     [body, platform],
   );
   const panel = useId();
+  const root = useRef<HTMLDivElement>(null);
+  // Another platform is another box, tabs included: the focus goes on to its tab.
+  useLayoutEffect(() => {
+    if (!chosen) return;
+    root.current
+      ?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")
+      ?.focus({ preventScroll: true });
+  }, [chosen]);
   if (!platform) {
     return (
       <p className="ob-none">This rule is not written for a platform yet.</p>
@@ -122,7 +126,7 @@ export function RuleQueries({
   );
   const statusNote = status ? <span>{sentence(status)}</span> : null;
   return (
-    <div className="ob-queries">
+    <div className="ob-queries" ref={root}>
       <div
         className="ob-boxes"
         id={panel}

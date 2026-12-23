@@ -26,11 +26,11 @@ function componentsFor(linkObject: ObjectLinker | undefined): Components {
       );
     },
     // The object's name is a level 1 heading and its sections level 2: prose starts under them.
-    h1: ({ node: _node, ...props }) => <h3 {...props} />,
-    h2: ({ node: _node, ...props }) => <h3 {...props} />,
-    h3: ({ node: _node, ...props }) => <h4 {...props} />,
-    h4: ({ node: _node, ...props }) => <h5 {...props} />,
-    h5: ({ node: _node, ...props }) => <h6 {...props} />,
+    h1: ({ children }) => <h3>{children}</h3>,
+    h2: ({ children }) => <h3>{children}</h3>,
+    h3: ({ children }) => <h4>{children}</h4>,
+    h4: ({ children }) => <h5>{children}</h5>,
+    h5: ({ children }) => <h6>{children}</h6>,
     // A picture is somebody else's server told who reads this: its address stays a link.
     img: ({ src, alt }) => {
       const safe = typeof src === "string" ? safeMarkdownHref(src) : null;

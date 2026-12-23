@@ -39,6 +39,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const wrap = () => screen.getByRole("button", { name: "Wrap" });
+
 describe("CodePanel", () => {
   it("paints its own highlighter without an analysis", () => {
     const { container } = render(
@@ -287,7 +289,6 @@ describe("CodePanel", () => {
     const first = render(
       <CodePanel code={CODE} language="query" label="Query" title="kql" />,
     );
-    const wrap = () => screen.getByRole("button", { name: "Wrap" });
     expect(wrap().getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(wrap());
     first.unmount();
@@ -315,7 +316,7 @@ describe("CodePanel", () => {
 
   it("colours a very long file only near the window, and has all of its text", () => {
     const observed: Element[] = [];
-    let show: IntersectionObserverCallback = () => {};
+    let show: IntersectionObserverCallback | undefined;
     vi.stubGlobal(
       "IntersectionObserver",
       class {
@@ -343,7 +344,7 @@ describe("CodePanel", () => {
 
     const entry = { isIntersecting: true, target: observed[9]! };
     act(() =>
-      show(
+      show!(
         [entry as unknown as IntersectionObserverEntry],
         {} as IntersectionObserver,
       ),

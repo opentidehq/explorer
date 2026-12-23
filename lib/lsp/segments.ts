@@ -128,16 +128,17 @@ export interface LineIndex {
   findings: ReadonlyMap<number, readonly Diagnostic[]>;
 }
 
+function put<T>(map: Map<number, T[]>, line: number, item: T): void {
+  const list = map.get(line);
+  if (list) list.push(item);
+  else map.set(line, [item]);
+}
+
 export function indexLines(
   tokens: readonly SemanticToken[],
   diagnostics: readonly Diagnostic[],
   lineCount: number,
 ): LineIndex {
-  const put = <T>(map: Map<number, T[]>, line: number, item: T) => {
-    const list = map.get(line);
-    if (list) list.push(item);
-    else map.set(line, [item]);
-  };
   const byLine = new Map<number, SemanticToken[]>();
   for (const token of tokens) put(byLine, token.line, token);
   const findings = new Map<number, Diagnostic[]>();

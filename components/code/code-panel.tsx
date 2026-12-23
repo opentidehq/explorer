@@ -258,7 +258,6 @@ export function CodePanel({
       <pre
         role="group"
         aria-label={label}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={analysis ? undefined : 0}
         style={
           {

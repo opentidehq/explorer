@@ -328,6 +328,19 @@ function byName(catalog: Catalog, cards: LinkCard[]): LinkCard[] {
   return cards.toSorted((a, b) => name(a).localeCompare(name(b)));
 }
 
+/** A link no field writes itself: it follows from the links between. */
+const derived = (
+  otherId: string,
+  field: string,
+  target: ObjectType,
+): LinkCard => ({
+  key: `derived-${otherId}`,
+  otherId,
+  field,
+  target,
+  kind: "derived",
+});
+
 /**
  * Everything linked to an object as one chain: what comes before it, what it is, what
  * watches for it (threat → objective → signals → rules), what comes after.
@@ -358,17 +371,6 @@ export function chainSteps(catalog: Catalog, id: string): ChainStep[] {
     });
   };
   const self = () => add("self", `This ${type}`, [], { self: true });
-  const derived = (
-    otherId: string,
-    field: string,
-    target: ObjectType,
-  ): LinkCard => ({
-    key: `derived-${otherId}`,
-    otherId,
-    field,
-    target,
-    kind: "derived",
-  });
   /** The rules on these objectives, and those that only share a signal with one. */
   const rulesOf = (objectives: readonly string[]) => {
     const direct = new Set<string>();
