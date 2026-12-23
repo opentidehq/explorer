@@ -27,7 +27,8 @@ function Empty({
   view: LibraryViewState;
   counts: LibraryResult["counts"];
 }) {
-  const { navigate } = useExplorerActions();
+  const { navigate, setSequence } = useExplorerActions();
+  useEffect(() => setSequence([]), [setSequence]);
   const { query, show } = view;
   const kind = show === "all" ? "objects" : tabLabel(show).toLowerCase();
   const elsewhere = OBJECT_TYPES.filter((type) => counts[type] > 0);
@@ -66,7 +67,6 @@ function Empty({
 /** The library: its objects as a list or on the map, under one set of filters. */
 export function LibraryView({ view: asked }: { view: LibraryViewState }) {
   const catalog = useCatalog();
-  const { setSequence } = useExplorerActions();
   // Typing is never held up by the list it changes.
   const view = useDeferredValue(asked);
   const result = useMemo(
@@ -81,19 +81,6 @@ export function LibraryView({ view: asked }: { view: LibraryViewState }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const { groups } = result;
 
-  const ids = useMemo(
-    () =>
-      groups.flatMap(({ key, rows }) =>
-        collapsed.has(key) ? [] : rows.map(({ summary }) => summary.uuid),
-      ),
-    [groups, collapsed],
-  );
-  // The map walks its marks as they stand, and says so itself.
-  const onMap = view.layout === "map" && groups.length > 0;
-  useEffect(() => {
-    if (!onMap) setSequence(ids);
-  }, [ids, onMap, setSequence]);
-
   const onCollapse = (key: string) => {
     const next = new Set(collapsed);
     if (!next.delete(key)) next.add(key);
@@ -104,17 +91,17 @@ export function LibraryView({ view: asked }: { view: LibraryViewState }) {
     <div className="fill lib">
       <h1 className="vh">Library</h1>
       <LibraryToolbar view={asked} counts={result.counts} />
-      {onMap ? (
+      {!groups.length ? (
+        <Empty view={view} counts={result.counts} />
+      ) : view.layout === "map" ? (
         <ObjectMap view={view} groups={groups} />
-      ) : groups.length ? (
+      ) : (
         <ObjectList
           view={view}
           groups={groups}
           collapsed={collapsed}
           onCollapse={onCollapse}
         />
-      ) : (
-        <Empty view={view} counts={result.counts} />
       )}
     </div>
   );

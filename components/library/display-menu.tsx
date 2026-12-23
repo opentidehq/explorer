@@ -41,7 +41,7 @@ const REACHES: ReadonlyArray<[RelationMode, string]> = [
   ["include-chain", "And their detection chains"],
 ];
 
-export function sortLabel(key: SortKey, show: LibraryView["show"]): string {
+function sortLabel(key: SortKey, show: LibraryView["show"]): string {
   switch (key) {
     case "best":
       return "Closest match";

@@ -77,7 +77,7 @@ export function countOf(n: number, one: string, many = `${one}s`): string {
 }
 
 /** Where to work next: the threats nothing detects, the most critical on top. */
-export const UNDETECTED: LibraryView = {
+const UNDETECTED: LibraryView = {
   ...LIBRARY,
   query: "detection:none",
   group: "none",

@@ -202,11 +202,11 @@ function parseClauseSet(tokens: string[], settings: Settings): ClauseSet {
 
 function isEmptyClauseSet(set: ClauseSet): boolean {
   return (
-    activeFilterCount({
-      ...set,
-      relationMode: DEFAULT_FILTERS.relationMode,
-      groups: [],
-    }) === 0
+    !set.query &&
+    !set.stagingOnly &&
+    !set.productionOnly &&
+    VALUE_FIELDS.every((field) => !set[VALUE_LISTS[field]].length) &&
+    Object.values(set.exclude).every((values) => !values.length)
   );
 }
 
@@ -278,22 +278,6 @@ export function parseFilterTokens(input: string): CatalogFilters {
   };
 }
 
-export function activeFilterCount(filters: CatalogFilters): number {
-  const lists = [
-    ...VALUE_FIELDS.map((field) => filters[VALUE_LISTS[field]]),
-    ...Object.values(filters.exclude),
-  ];
-  return (
-    lists.reduce((sum, values) => sum + values.length, 0) +
-    [
-      filters.query !== "",
-      filters.relationMode !== DEFAULT_FILTERS.relationMode,
-      filters.stagingOnly,
-      filters.productionOnly,
-    ].filter(Boolean).length
-  );
-}
-
 /** Whether two values of a field mean the same, however they are written. */
 function sameValue(field: SearchField, a: string, b: string): boolean {
   return field === "platform"
@@ -321,15 +305,6 @@ function writes(
   };
 }
 
-export function hasClause(
-  query: string,
-  field: string,
-  value: string,
-  op: ClauseOperator = ":",
-): boolean {
-  return tokensOf(query).some(writes(field, value, op));
-}
-
 /** Add `field:value` (or `field!=value`) to a search, or take it out when it is there. */
 export function toggleClause(
   query: string,
@@ -351,23 +326,6 @@ export function toggleClause(
     ...tokens.flatMap((token) => (token === "OR" ? [clause, token] : token)),
     clause,
   ]);
-}
-
-/**
- * Remove the free-text part of a search and keep its clauses, untouched and in order, with
- * the AND/OR between them.
- */
-export function withoutFreeText(query: string): string {
-  const settings: Settings = { relationMode: DEFAULT_FILTERS.relationMode };
-  return joinTokens(
-    tokensOf(query).filter((token) => {
-      const clause = parseClause(token);
-      return (
-        isJoiner(token) ||
-        (clause !== null && applyClause(clause, emptyClauseSet(), settings))
-      );
-    }),
-  );
 }
 
 /** Set how far matches reach: replaces any `reach:` clause; the default needs none. */
@@ -404,13 +362,6 @@ export function clausesOf(
       ? { value: clause.value, op: clause.op }
       : [];
   });
-}
-
-/** The search's `uuid:` values, in order. */
-export function uuidClauses(query: string): string[] {
-  return clausesOf(query, "uuid").flatMap(({ op, value }) =>
-    op === ":" ? value : [],
-  );
 }
 
 /**

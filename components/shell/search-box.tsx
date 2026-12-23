@@ -100,6 +100,8 @@ function LibrarySearch({ view }: { view: LibraryView }) {
   const open = asking && useful && suggestions.length > 0;
   const at = Math.min(picked, suggestions.length - 1);
 
+  // The first change of a visit to the box is a step that Back undoes; the rest join it.
+  const written = useRef(false);
   const write = (next: string, to: number) => {
     setText(next);
     setSeen(next);
@@ -108,7 +110,11 @@ function LibrarySearch({ view }: { view: LibraryView }) {
     setPicked(-1);
     const { route } = store.get();
     if (route.view.page !== "library") return;
-    navigate({ view: { ...route.view, query: next } }, { replace: true });
+    navigate(
+      { view: { ...route.view, query: next } },
+      { replace: written.current },
+    );
+    written.current = true;
   };
   const take = (suggestion: TokenSuggestion) => {
     const { next, cursor } = applySuggestion(
@@ -142,6 +148,7 @@ function LibrarySearch({ view }: { view: LibraryView }) {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setAsking(false);
+          written.current = false;
         }
       }}
     >

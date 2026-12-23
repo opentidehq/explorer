@@ -183,7 +183,7 @@ describe("filters", () => {
   it("are the search's clauses, whichever of the two writes them", async () => {
     openWindow(makeLibrary());
     await list();
-    fireEvent.click(screen.getByRole("button", { name: "Not detected: 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not detected 2" }));
     await waitFor(() => expect(names()).toEqual(["Golden ticket", "Zebra"]));
     expect(box().value).toBe("detection:none");
     fireEvent.change(box(), { target: { value: "detection:rule" } });
@@ -207,7 +207,7 @@ describe("filters", () => {
     fireEvent.click(within(menu).getByRole("option", { name: "Execution, 2" }));
     await waitFor(() => expect(names()).toHaveLength(3));
     expect(
-      screen.getByRole("button", { name: "Kill chain: Delivery +1" }),
+      screen.getByRole("button", { name: "Kill chain Delivery +1" }),
     ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Remove the kill chain filter" }),
@@ -248,6 +248,11 @@ describe("the search box", () => {
     fireEvent.change(box(), { target: { value: "ticket" } });
     await waitFor(() => expect(names()).toEqual(["Golden ticket"]));
     await waitFor(() => expect(address()).toBe("/?q=ticket"));
+    // One step of Back, however much was typed.
+    const steps = window.history.length;
+    fireEvent.change(box(), { target: { value: "ticket golden" } });
+    await waitFor(() => expect(address()).toBe("/?q=ticket+golden"));
+    expect(window.history.length).toBe(steps);
   });
 
   it("goes to the closest match with Enter", async () => {

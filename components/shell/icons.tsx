@@ -47,10 +47,6 @@ export const DisplayIcon = () => (
 export const LinkIcon = () => (
   <Stroke d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300" />
 );
-export const CopyIcon = () => (
-  <Stroke d="M10 8h9a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500h-9a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 10 8ZM15.500 8V5.500A2 2 0 0 0 13.500 3.500h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3" />
-);
-
 /** Beside a link that leaves the explorer. */
 export const OutIcon = () => (
   <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">

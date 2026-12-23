@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  activeFilterCount,
   clausesOf,
-  hasClause,
   parseFilterTokens,
   toggleClause,
-  uuidClauses,
   withUuids,
   withoutField,
-  withoutFreeText,
   withReach,
 } from "@/lib/search/filters";
 
@@ -58,7 +54,6 @@ describe("parseFilterTokens", () => {
     expect(filters.exclude.deploy).toEqual(["staging"]);
     expect(filters.types).toEqual([]);
     expect(filters.query).toBe("x");
-    expect(activeFilterCount(filters)).toBe(5);
   });
 
   it("leaves a negated reach in the text rather than ignore it", () => {
@@ -160,7 +155,6 @@ describe("the library's own fields", () => {
       criticalities: ["High"],
     });
     expect(filters.exclude.criticalities).toEqual(["Low"]);
-    expect(activeFilterCount(filters)).toBe(6);
   });
 
   it("leaves a detection there is no such thing as in the text", () => {
@@ -216,7 +210,6 @@ describe("toggleClause", () => {
   it("adds and removes a clause", () => {
     const added = toggleClause("powershell", "type", "rule");
     expect(added).toBe("powershell type:rule");
-    expect(hasClause(added, "type", "rule")).toBe(true);
     expect(toggleClause(added, "type", "rule")).toBe("powershell");
   });
 
@@ -227,7 +220,9 @@ describe("toggleClause", () => {
   });
 
   it("does not match a clause inside a longer value", () => {
-    expect(hasClause("technique:T1059.001", "technique", "T1059")).toBe(false);
+    expect(toggleClause("technique:T1059.001", "technique", "T1059")).toBe(
+      "technique:T1059.001 technique:T1059",
+    );
   });
 
   it("adds a clause to every OR alternative, and takes it out of each", () => {
@@ -248,28 +243,10 @@ describe("toggleClause", () => {
   it("adds and removes an exclusion separately from an inclusion", () => {
     const excluded = toggleClause("x", "type", "rule", "!=");
     expect(excluded).toBe("x type!=rule");
-    expect(hasClause(excluded, "type", "rule")).toBe(false);
-    expect(hasClause(excluded, "type", "rule", "!=")).toBe(true);
-    expect(toggleClause(excluded, "type", "rule", "!=")).toBe("x");
-  });
-});
-
-describe("withoutFreeText", () => {
-  it("drops the words and keeps the clauses", () => {
-    expect(withoutFreeText("type:rule powershell encoded")).toBe("type:rule");
-  });
-
-  it("never edits a quoted value", () => {
-    expect(withoutFreeText('platform:"a b c" b')).toBe('platform:"a b c"');
-    expect(withoutFreeText('"a b" actor:"a b"')).toBe('actor:"a b"');
-  });
-
-  it("keeps the joiners between the clauses that remain", () => {
-    expect(withoutFreeText("x AND type:rule OR y AND platform:s")).toBe(
-      "type:rule OR platform:s",
+    expect(toggleClause(excluded, "type", "rule")).toBe(
+      "x type!=rule type:rule",
     );
-    expect(withoutFreeText("type:rule OR y")).toBe("type:rule");
-    expect(withoutFreeText("type:rules x")).toBe("");
+    expect(toggleClause(excluded, "type", "rule", "!=")).toBe("x");
   });
 });
 
@@ -279,7 +256,6 @@ describe("uuid sets", () => {
       "type:rule powershell uuid:a uuid:b",
     );
     expect(withUuids("type:rule uuid:a uuid:b", [])).toBe("type:rule");
-    expect(uuidClauses("type:rule uuid:a uuid:b")).toEqual(["a", "b"]);
   });
 
   it("replaces a search with OR, which the set would narrow only in part", () => {
@@ -309,13 +285,14 @@ describe("quotes and joiners", () => {
   });
 
   it("does not find a clause inside a quoted phrase", () => {
-    expect(hasClause('"see type:rule here"', "type", "rule")).toBe(false);
+    const query = '"see type:rule here"';
+    expect(toggleClause(query, "type", "rule")).toBe(`${query} type:rule`);
   });
 
   it("knows a platform by its id or its name", () => {
     expect(
-      hasClause('platform:"sentinel one"', "platform", "sentinel_one"),
-    ).toBe(true);
+      toggleClause('platform:"sentinel one"', "platform", "sentinel_one"),
+    ).toBe("");
   });
 
   it("reads a value whose quote is still open", () => {

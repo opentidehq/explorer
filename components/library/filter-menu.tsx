@@ -59,10 +59,7 @@ const LABELS: Record<FacetField, string> = {
   status: "Status",
 };
 
-export function filterLabel(
-  field: FacetField,
-  show: LibraryView["show"],
-): string {
+function filterLabel(field: FacetField, show: LibraryView["show"]): string {
   return field === "criticality" ? LEVEL_LABELS[show] : LABELS[field];
 }
 
@@ -279,7 +276,7 @@ export function FilterMenu({
             {says ? <b className="cut">{says}</b> : <DownIcon />}
           </>
         }
-        buttonLabel={says ? `${label}: ${says}` : undefined}
+        buttonLabel={says ? `${label} ${says}` : undefined}
         label={`Filter by ${label.toLowerCase()}`}
         className="lib-menu"
       >

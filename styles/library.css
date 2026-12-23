@@ -340,7 +340,6 @@ a.map-heading:hover {
   padding-top: 5px;
   border-top: 1px solid var(--line);
 }
-.map-note li,
 .map-note span {
   color: var(--mut);
 }

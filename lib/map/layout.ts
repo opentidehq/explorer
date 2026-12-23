@@ -89,7 +89,7 @@ function passes(count: number): number {
 }
 
 /** Each mark's height in its column, from 0 to 1. */
-export function courses(groups: readonly MapGroup[]): Map<string, number> {
+function courses(groups: readonly MapGroup[]): Map<string, number> {
   const columnOf = new Map<string, number>();
   groups.forEach(({ items }, column) => {
     for (const { id } of items) columnOf.set(id, column);

@@ -157,7 +157,7 @@ export function ObjectList({
   collapsed: ReadonlySet<string>;
   onCollapse: (key: string) => void;
 }) {
-  const { navigate } = useExplorerActions();
+  const { navigate, setSequence } = useExplorerActions();
   const openId = useExplorer((s) =>
     s.route.open?.kind === "object" ? s.route.open.id : null,
   );
@@ -168,6 +168,8 @@ export function ObjectList({
     () => listLayout(groups, collapsed, rowHeight, HEADING),
     [groups, collapsed, rowHeight],
   );
+  // Previous and next go down the rows as they stand, past those of a folded group.
+  useEffect(() => setSequence(layout.ids), [layout, setSequence]);
   const scroller = useRef<HTMLDivElement>(null);
   /** What is in sight: rounded, so that a scroll draws only every few rows. */
   const [sight, setSight] = useState({ top: 0, height: 900, width: 0 });

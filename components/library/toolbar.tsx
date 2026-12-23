@@ -72,7 +72,7 @@ function DetectionFilter({ view }: { view: LibraryView }) {
             type="button"
             className="btn ghost"
             aria-pressed={pressed}
-            aria-label={`${DETECTION_HEADINGS[state]}: ${count}`}
+            aria-label={`${DETECTION_HEADINGS[state]} ${count.toLocaleString("en")}`}
             title={HINTS[state]}
             onClick={() =>
               navigate({
