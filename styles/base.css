@@ -6,6 +6,7 @@
   --ink: #001489;
   --mut: #4051a3;
   --line: #d3dbf5;
+  --hair: #e6ebfa;
   --wash: #edf1fd;
   --sky: #aebcff;
   --lift: #0a24ac;
@@ -24,7 +25,7 @@
   /* Heights: the bar, a control, a list's row. */
   --bar: 48px;
   --ctl: 30px;
-  --row: 34px;
+  --row: 32px;
   /* The space at the sides of the view and the pane. */
   --gut: 16px;
   --code: #0a0a0b;
@@ -171,6 +172,9 @@ pre ::selection {
   line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
+}
+.btn > svg {
+  flex: none;
 }
 .btn:hover {
   background: var(--wash);
