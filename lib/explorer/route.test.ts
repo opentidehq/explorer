@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  foundInGraph,
+  graphView,
   hrefFor,
+  inGraph,
   LIBRARY,
   openObject,
   parseRoute,
   searchView,
+  settled,
+  shortId,
   type Route,
 } from "@/lib/explorer/route";
 
 const ID = "0be66eea-4ae4-4544-811b-52651e20d744";
+const OTHER = "2743bf18-3b86-4721-bf3e-153dcda0b149";
 const typeOf = (id: string) => (id.toLowerCase() === ID ? "rule" : null);
 
 function parse(href: string, base = "") {
@@ -59,6 +65,53 @@ describe("hrefFor and parseRoute", () => {
       "/checks/?code=tide-schema",
       { view: { page: "checks", code: "tide-schema" }, open: null },
     ],
+    ["/graph/", { view: graphView("overview"), open: null }],
+    [
+      "/graph/?q=stage%3Adelivery&hide=objective.rule.form&caught=objective",
+      {
+        view: {
+          ...graphView("overview", { query: "stage:delivery" }),
+          hide: ["objective", "rule", "form"],
+          caught: "objective",
+        },
+        open: null,
+      },
+    ],
+    // What the overview leaves out on its own is on: that has to be said.
+    [
+      "/graph/?hide=none",
+      { view: { ...graphView("overview"), hide: [] }, open: null },
+    ],
+    [
+      `/graph/?as=paths&at=${ID}&to=${OTHER}&nodes=${shortId(ID)}.${shortId(OTHER)}`,
+      {
+        view: graphView("paths", {
+          at: ID,
+          to: OTHER,
+          nodes: [shortId(ID), shortId(OTHER)],
+        }),
+        open: null,
+      },
+    ],
+    [
+      `/graph/?as=around&at=${OTHER}`,
+      { view: graphView("around", { at: OTHER }), open: null },
+    ],
+    // What is open is the centre, so the address names it once.
+    [
+      `/rules/${ID}/?in=graph&as=around&nodes=${shortId(OTHER)}`,
+      {
+        view: graphView("around", { at: ID, nodes: [shortId(OTHER)] }),
+        open: openObject("rule", ID),
+      },
+    ],
+    [
+      `/rules/${ID}/?in=graph&as=paths&at=${OTHER}`,
+      {
+        view: graphView("paths", { at: OTHER }),
+        open: openObject("rule", ID),
+      },
+    ],
     [`/rules/${ID}/`, { view: LIBRARY, open: openObject("rule", ID) }],
     [
       `/rules/${ID}/?in=checks&tab=file&line=12&code=tide-schema`,
@@ -107,5 +160,34 @@ describe("hrefFor and parseRoute", () => {
     expect(parse(`/rules/${ID}/?tab=nope&line=-3`).open).toEqual(
       openObject("rule", ID),
     );
+    expect(
+      parse("/graph/?as=sphere&at=here&nodes=x.abc&hide=dragon.rule&caught=me")
+        .view,
+    ).toEqual({ ...graphView("overview"), hide: ["rule"] });
+  });
+
+  it("keeps what is open in the middle of its neighbours", () => {
+    const walked: Route = {
+      view: graphView("around", { at: OTHER, nodes: [shortId(ID)] }),
+      open: openObject("rule", ID),
+    };
+    expect(settled(walked).view).toEqual(graphView("around", { at: ID }));
+    const paths = { ...walked, view: graphView("paths", { at: OTHER }) };
+    expect(settled(paths)).toBe(paths);
+  });
+});
+
+describe("the ways into the graph", () => {
+  it("leave an object open beside it, unless that would cover it", () => {
+    const view = graphView("paths", { at: ID });
+    expect(inGraph("paths", ID, false)).toEqual({ view });
+    expect(inGraph("paths", ID, true)).toEqual({ view, open: null });
+  });
+
+  it("take a search along, and show the types it was made for", () => {
+    expect(foundInGraph(searchView("lsass", "threat"))).toEqual(
+      graphView("overview", { query: "lsass" }),
+    );
+    expect(foundInGraph(searchView("lsass")).hide).toEqual([]);
   });
 });

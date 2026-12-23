@@ -1,3 +1,4 @@
+import { RELATIONS, type Relation } from "@/lib/graph/relations";
 import { TYPE_PLURALS } from "@/lib/opentide/type-names";
 import { OBJECT_TYPES, type ObjectType } from "@/lib/opentide/types";
 import { UUID_RE } from "@/lib/opentide/uuid";
@@ -73,9 +74,57 @@ export interface LibraryView {
   sort: Sort;
 }
 
+/**
+ * The graph: the whole library's clusters, what is around one object, or the attack paths
+ * through a threat.
+ */
+export const GRAPH_MODES = ["overview", "around", "paths"] as const;
+export type GraphMode = (typeof GRAPH_MODES)[number];
+
+/** What the graph's legend turns on and off. */
+export const GRAPH_KINDS = [...OBJECT_TYPES, ...RELATIONS] as const;
+export type GraphKind = ObjectType | Relation;
+
+export interface GraphView {
+  page: "graph";
+  mode: GraphMode;
+  /** The object in the middle, or the threat the paths go through. */
+  at: string | null;
+  /** The threat the paths lead to, when they are those between two. */
+  to: string | null;
+  /**
+   * Objects by the start of their id (`shortId`): around an object, those opened beside it;
+   * among paths, the steps of the one that is followed.
+   */
+  nodes: readonly string[];
+  /** What stands out: the library's search. */
+  query: string;
+  hide: readonly GraphKind[];
+  /** What catches an attack: a rule, or an objective already. */
+  caught: "rule" | "objective";
+}
+
+/** What a mode leaves out until it is asked for. */
+export const GRAPH_HIDDEN: Record<GraphMode, readonly GraphKind[]> = {
+  overview: ["objective", "signal", "rule"],
+  around: [],
+  paths: [],
+};
+
+export const GRAPH: GraphView = {
+  page: "graph",
+  mode: "overview",
+  at: null,
+  to: null,
+  nodes: [],
+  query: "",
+  hide: GRAPH_HIDDEN.overview,
+  caught: "rule",
+};
+
 export type View =
   | LibraryView
-  | { page: "graph" }
+  | GraphView
   | { page: "attack"; matrix: Matrix }
   | { page: "coverage" }
   | { page: "visibility" }
@@ -134,6 +183,33 @@ export function searchView(
   return { ...LIBRARY, query, show };
 }
 
+/** The graph in one of its modes, as it first opens. */
+export function graphView(
+  mode: GraphMode,
+  options: Partial<Pick<GraphView, "at" | "to" | "nodes" | "query">> = {},
+): GraphView {
+  return { ...GRAPH, mode, hide: GRAPH_HIDDEN[mode], ...options };
+}
+
+/**
+ * An object in the graph: what is around it, or the attack paths through it. It stays open,
+ * unless the window is so narrow that it would cover the graph.
+ */
+export function inGraph(
+  mode: "around" | "paths",
+  id: string,
+  covered: boolean,
+): Partial<Route> {
+  const view = graphView(mode, { at: id });
+  return covered ? { view, open: null } : { view };
+}
+
+/** What a search of the library finds, standing out in the graph. */
+export function foundInGraph({ query, show }: LibraryView): GraphView {
+  const view = graphView("overview", { query });
+  return show === "threat" ? view : { ...view, hide: [] };
+}
+
 /** What a view opens on when only its name is known. */
 export function viewNamed(page: ViewName): View {
   switch (page) {
@@ -142,12 +218,35 @@ export function viewNamed(page: ViewName): View {
     case "attack":
       return { page, matrix: "enterprise" };
     case "graph":
+      return GRAPH;
     case "coverage":
     case "visibility":
       return { page };
     case "checks":
       return { page, code: null };
   }
+}
+
+/** Enough of an id to tell it from the others; an address holds several of them. */
+const SHORT = 8;
+const SHORT_RE = /^[0-9a-f]{8,36}$/;
+
+export function shortId(id: string): string {
+  return id.toLowerCase().replaceAll("-", "").slice(0, SHORT);
+}
+
+/**
+ * The graph follows what is open: around an object, the open one is the centre, and what was
+ * opened beside the last one is not kept.
+ */
+export function settled(route: Route): Route {
+  const { view, open } = route;
+  return view.page === "graph" &&
+    view.mode === "around" &&
+    open?.kind === "object" &&
+    open.id !== view.at
+    ? { view: { ...view, at: open.id, nodes: [] }, open }
+    : route;
 }
 
 export function basePath(): string {
@@ -181,6 +280,37 @@ function parseSort(value: string | null): Sort {
   return key ? { key, descending } : LIBRARY.sort;
 }
 
+/** `hide`: what the legend has off, `none` when the mode's own choice is on too. */
+function parseHidden(value: string | null, mode: GraphMode): GraphView["hide"] {
+  if (value === null) return GRAPH_HIDDEN[mode];
+  const names = new Set(value.split("."));
+  return GRAPH_KINDS.filter((kind) => names.has(kind));
+}
+
+function sameKinds(a: readonly GraphKind[], b: readonly GraphKind[]): boolean {
+  return a.length === b.length && a.every((kind) => b.includes(kind));
+}
+
+function parseGraph(params: URLSearchParams): GraphView {
+  const mode = oneOf(GRAPH_MODES, params.get("as")) ?? GRAPH.mode;
+  const id = (name: string) => {
+    const value = params.get(name);
+    return value && UUID_RE.test(value) ? value : null;
+  };
+  return {
+    page: "graph",
+    mode,
+    at: id("at"),
+    to: id("to"),
+    nodes: (params.get("nodes") ?? "")
+      .split(".")
+      .filter((node) => SHORT_RE.test(node)),
+    query: params.get("q") ?? "",
+    hide: parseHidden(params.get("hide"), mode),
+    caught: params.get("caught") === "objective" ? "objective" : "rule",
+  };
+}
+
 function parseView(page: ViewName, params: URLSearchParams): View {
   switch (page) {
     case "library":
@@ -200,6 +330,7 @@ function parseView(page: ViewName, params: URLSearchParams): View {
         matrix: oneOf(MATRICES, params.get("matrix")) ?? "enterprise",
       };
     case "graph":
+      return parseGraph(params);
     case "coverage":
     case "visibility":
       return { page };
@@ -244,8 +375,13 @@ export function parseRoute(
       TYPE_OF_PLURAL.has(head) && UUID_RE.test(id) ? typeOf(id) : null;
     if (!type) return MISSING;
     const line = Number(params.get("line"));
+    const view = parseView(oneOf(VIEWS, params.get("in")) ?? "library", params);
     return {
-      view: parseView(oneOf(VIEWS, params.get("in")) ?? "library", params),
+      // The centre goes without saying when it is what is open (`writeGraph`).
+      view:
+        view.page === "graph" && view.mode === "around"
+          ? { ...view, at: id }
+          : view,
       open: openObject(type, id, {
         tab: oneOf(OBJECT_TABS, params.get("tab")),
         line: Number.isInteger(line) && line > 0 ? line : null,
@@ -270,7 +406,24 @@ export function parseRoute(
   };
 }
 
-function writeView(view: View, params: URLSearchParams): void {
+function writeGraph(
+  { mode, at, to, nodes, query, hide, caught }: GraphView,
+  open: Open | null,
+  params: URLSearchParams,
+): void {
+  if (mode !== GRAPH.mode) params.set("as", mode);
+  const isOpen = mode === "around" && open?.kind === "object" && open.id === at;
+  if (at && mode !== "overview" && !isOpen) params.set("at", at);
+  if (to && mode === "paths") params.set("to", to);
+  if (nodes.length && mode !== "overview") params.set("nodes", nodes.join("."));
+  if (query.trim()) params.set("q", query.trim());
+  if (!sameKinds(hide, GRAPH_HIDDEN[mode])) {
+    params.set("hide", hide.join(".") || "none");
+  }
+  if (caught !== GRAPH.caught) params.set("caught", caught);
+}
+
+function writeView({ view, open }: Route, params: URLSearchParams): void {
   switch (view.page) {
     case "library": {
       const { key, descending } = view.sort;
@@ -290,6 +443,7 @@ function writeView(view: View, params: URLSearchParams): void {
       if (view.code) params.set("code", view.code);
       return;
     case "graph":
+      return writeGraph(view, open, params);
     case "coverage":
     case "visibility":
     case "missing":
@@ -297,7 +451,8 @@ function writeView(view: View, params: URLSearchParams): void {
 }
 
 /** The address of a window. Values at their default are left out. */
-export function hrefFor({ view, open }: Route, base = basePath()): string {
+export function hrefFor(route: Route, base = basePath()): string {
+  const { view, open } = settled(route);
   const params = new URLSearchParams();
   const page = view.page === "missing" ? "library" : view.page;
   let path = page === "library" ? "/" : `/${page}/`;
@@ -308,7 +463,7 @@ export function hrefFor({ view, open }: Route, base = basePath()): string {
     if (open.line) params.set("line", String(open.line));
   } else if (open?.kind === "technique") params.set("technique", open.id);
   else if (open?.kind === "source") params.set("source", open.key);
-  writeView(view, params);
+  writeView({ view, open }, params);
   const search = params.toString();
   return `${base}${path}${search ? `?${search}` : ""}`;
 }
