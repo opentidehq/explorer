@@ -101,6 +101,7 @@ describe("checkCorpus", () => {
             severity: 1,
             message: "kql_unknown_table here",
             field: "configurations.sentinel.query",
+            line: 1,
           },
         ],
         // A made-up file name is no finding of the object's.
@@ -110,6 +111,7 @@ describe("checkCorpus", () => {
             severity: 3,
             message: "metadata_recommended here",
             field: null,
+            line: 1,
           },
         ],
       },
