@@ -87,7 +87,6 @@ const bundle = {
   ],
   stagingIndex: {
     deployments: { [R1]: { sentinel: "PRODUCTION" } },
-    platformSummary: {},
     stagingObjects: [],
     productionObjects: [R1],
   },

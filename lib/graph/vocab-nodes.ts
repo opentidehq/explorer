@@ -1,6 +1,7 @@
 import type Graph from "graphology";
 import {
   FIELD_REGISTRY,
+  buildEnrichedBody,
   resolveFieldValue,
   type FieldDefinition,
 } from "@/lib/opentide/field-registry";
@@ -13,7 +14,6 @@ import type {
 import type { CorpusEdge, CorpusNode } from "@/lib/graph/corpus-graph";
 import { stableCoord } from "@/lib/graph/corpus-graph";
 import { VOCAB_NODE_SIZE } from "@/lib/graph/render-styles";
-import { buildEnrichedBody } from "@/lib/opentide/metadata-fields";
 import {
   findSurfaceTermsInText,
   formatVocabDisplayName,
@@ -25,8 +25,6 @@ import {
 
 const VOCAB_NODE_PREFIX = "vocab::";
 
-export type VocabGraphNodeType = "vocab";
-
 export interface VocabReference {
   bucket: string;
   term: string;
@@ -34,7 +32,7 @@ export interface VocabReference {
 }
 
 export interface VocabGraphNode extends Omit<CorpusNode, "type"> {
-  type: VocabGraphNodeType;
+  type: "vocab";
   vocabBucket: string;
 }
 

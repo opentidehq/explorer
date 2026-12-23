@@ -1,14 +1,19 @@
 import { normalizeExplorerBundle } from "@/lib/data/catalog";
+import { buildCorpusGraph, type CorpusGraph } from "@/lib/graph/corpus-graph";
 import {
-  buildCorpusGraph,
-  inEdges,
-  outEdges,
-  type CorpusGraph,
-} from "@/lib/graph/corpus-graph";
-import { resolveObjectTechniques } from "@/lib/graph/attack-mapping";
+  attackCoverage,
+  resolveObjectTechniques,
+  type AttackCoverage,
+} from "@/lib/graph/attack-mapping";
 import { getThreatKillchain } from "@/lib/graph/killchain-grouping";
+import { threatsWithRules } from "@/lib/opentide/coverage";
 import { enrichBundle } from "@/lib/opentide/enrich-bundle";
-import { createGraphContext, type GraphContext } from "@/lib/opentide/graph";
+import {
+  createGraphContext,
+  childs,
+  type GraphContext,
+} from "@/lib/opentide/graph";
+import { platformId, platformLabel } from "@/lib/opentide/platforms";
 import {
   OBJECT_TYPES,
   type BundleObjectSummary,
@@ -16,7 +21,11 @@ import {
   type ObjectType,
   type RawExplorerBundle,
 } from "@/lib/opentide/types";
-import { lookupVocabTerm, type VocabIndex } from "@/lib/opentide/vocab";
+import {
+  formatVocabDisplayName,
+  lookupVocabTerm,
+  type VocabIndex,
+} from "@/lib/opentide/vocab";
 import type { VisibilityExport } from "@/lib/opentide/visibility";
 import {
   buildSearchDocuments,
@@ -49,10 +58,17 @@ export interface CatalogOverview {
   counts: Record<ObjectType, number>;
   /** Threats an objective names. */
   coveredThreats: number;
-  /** Threats with a rule somewhere down their detection chain. */
+  /** Threats with a rule on an objective that names them; partial cover does not count. */
   threatsWithRules: number;
-  techniques: { mapped: number; detected: number };
-  platforms: Array<{ name: string; rules: number; production: number }>;
+  /** ATT&CK coverage per matrix the library touches, the fullest first. */
+  attack: AttackCoverage[];
+  /** Platforms rules deploy to: `name` is the identifier, `label` the product. */
+  platforms: Array<{
+    name: string;
+    label: string;
+    rules: number;
+    production: number;
+  }>;
   killchain: Array<{ stage: string; count: number }>;
   chainingLinks: number;
   mostChained: Array<{ id: string; name: string; degree: number }>;
@@ -67,62 +83,33 @@ function emptyByType<T>(make: () => T): Record<ObjectType, T> {
   };
 }
 
-/** Does a rule sit anywhere downstream of this node on the detection chain? */
-function reachesRule(corpus: CorpusGraph, start: string): boolean {
-  const seen = new Set([start]);
-  const queue = [start];
-  while (queue.length) {
-    const id = queue.pop()!;
-    for (const edge of outEdges(corpus, id)) {
-      if (edge.kind !== "detection" || seen.has(edge.target)) continue;
-      if (corpus.nodeById.get(edge.target)?.type === "rule") return true;
-      seen.add(edge.target);
-      queue.push(edge.target);
-    }
-  }
-  return false;
-}
-
 function buildOverview(
   bundle: ExplorerBundle,
+  graph: GraphContext,
   corpus: CorpusGraph,
+  vocab: VocabIndex,
   byType: Record<ObjectType, BundleObjectSummary[]>,
 ): CatalogOverview {
   const counts = emptyByType(() => 0);
   for (const type of OBJECT_TYPES) counts[type] = byType[type].length;
 
   let coveredThreats = 0;
-  let threatsWithRules = 0;
   const killchain = new Map<string, number>();
   for (const threat of byType.threat) {
-    const covered = outEdges(corpus, threat.uuid).some(
-      (edge) =>
-        edge.kind === "detection" &&
-        corpus.nodeById.get(edge.target)?.type === "objective",
-    );
-    if (covered) coveredThreats += 1;
-    if (covered && reachesRule(corpus, threat.uuid)) threatsWithRules += 1;
+    if (childs(graph, threat.uuid).length) coveredThreats += 1;
     const stage = getThreatKillchain(bundle.flatIndex[threat.uuid]);
     if (stage) killchain.set(stage, (killchain.get(stage) ?? 0) + 1);
   }
 
-  const mapped = new Set<string>();
-  const detected = new Set<string>();
-  for (const summary of bundle.summaries) {
-    for (const technique of summary.techniques) {
-      if (summary.type === "threat") mapped.add(technique);
-      else detected.add(technique);
-    }
-  }
-
   const platforms = new Map<string, { rules: number; production: number }>();
-  for (const [, deployments] of Object.entries(
+  for (const deployments of Object.values(
     bundle.stagingIndex?.deployments ?? {},
   )) {
-    for (const [platform, status] of Object.entries(deployments)) {
+    for (const [name, status] of Object.entries(deployments)) {
+      const platform = platformId(name);
       const entry = platforms.get(platform) ?? { rules: 0, production: 0 };
       entry.rules += 1;
-      if (status === "PRODUCTION") entry.production += 1;
+      if (status.toUpperCase() === "PRODUCTION") entry.production += 1;
       platforms.set(platform, entry);
     }
   }
@@ -139,10 +126,10 @@ function buildOverview(
   return {
     counts,
     coveredThreats,
-    threatsWithRules,
-    techniques: { mapped: mapped.size, detected: detected.size },
+    threatsWithRules: threatsWithRules(graph).size,
+    attack: attackCoverage(graph, bundle.summaries, vocab),
     platforms: [...platforms.entries()]
-      .map(([name, value]) => ({ name, ...value }))
+      .map(([name, value]) => ({ name, label: platformLabel(name), ...value }))
       .toSorted((a, b) => b.rules - a.rules || a.name.localeCompare(b.name)),
     killchain: [...killchain.entries()]
       .map(([stage, count]) => ({ stage, count }))
@@ -166,11 +153,11 @@ export function buildCatalog(
 ): Catalog {
   const bundle = enrichBundle(normalizeExplorerBundle(raw));
   const graph = createGraphContext(bundle);
-  const corpus = buildCorpusGraph(bundle);
+  const corpus = buildCorpusGraph(bundle, graph);
   const summaries = new Map(bundle.summaries.map((s) => [s.uuid, s]));
 
   const byType = emptyByType<BundleObjectSummary[]>(() => []);
-  for (const summary of bundle.summaries) byType[summary.type]?.push(summary);
+  for (const summary of bundle.summaries) byType[summary.type].push(summary);
   for (const type of OBJECT_TYPES) {
     byType[type].sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -188,7 +175,7 @@ export function buildCatalog(
     tokens: enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
     summaries,
     byType,
-    overview: buildOverview(bundle, corpus, byType),
+    overview: buildOverview(bundle, graph, corpus, vocab, byType),
     visibility,
   };
 }
@@ -196,22 +183,11 @@ export function buildCatalog(
 /** ATT&CK technique display name from the vocabulary, or the id. */
 export function techniqueName(vocab: VocabIndex, id: string): string {
   const term = lookupVocabTerm(vocab, "att&ck", id);
-  if (!term) return id;
-  return term.name
-    .replace(/^\[(Enterprise|ICS|Mobile)\]\s+/, "")
-    .replace(/^(Industrial|Mobile|Enterprise)\s*:\s+/, "");
+  return term ? formatVocabDisplayName(term.name) : id;
 }
 
+/** The technique's page. The id is the corpus's text, so it is encoded, not trusted. */
 export function techniqueUrl(id: string): string {
-  return `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
-}
-
-/** Number of detection links touching a node, both directions. */
-export function detectionDegree(corpus: CorpusGraph, id: string): number {
-  let count = 0;
-  for (const edge of outEdges(corpus, id))
-    if (edge.kind === "detection") count += 1;
-  for (const edge of inEdges(corpus, id))
-    if (edge.kind === "detection") count += 1;
-  return count;
+  const path = id.split(".").map(encodeURIComponent).join("/");
+  return `https://attack.mitre.org/techniques/${path}/`;
 }

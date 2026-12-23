@@ -1,4 +1,5 @@
 import type Graph from "graphology";
+import { asRecord, asStrings } from "@/lib/opentide/json";
 import type { ExplorerBundle, ObjectBody } from "@/lib/opentide/types";
 import { lookupVocabTerm, type VocabTerm } from "@/lib/opentide/vocab";
 
@@ -39,15 +40,8 @@ const SATELLITE_RING: Record<string, number> = {
 export function getThreatKillchain(
   body: ObjectBody | undefined,
 ): string | null {
-  const threat = body?.["threat"] as ObjectBody | undefined;
-  const value = threat?.["killchain"];
-  if (typeof value === "string" && value.trim()) return value.trim();
-  if (Array.isArray(value)) {
-    for (const entry of value) {
-      if (typeof entry === "string" && entry.trim()) return entry.trim();
-    }
-  }
-  return null;
+  const values = asStrings(asRecord(body?.["threat"])?.killchain);
+  return values.map((value) => value.trim()).find(Boolean) ?? null;
 }
 
 export function resolveKillchainStage(
@@ -55,11 +49,11 @@ export function resolveKillchainStage(
   vocab: Record<string, VocabTerm> | undefined,
 ): KillchainStage {
   if (!killchain || !vocab) return "Unassigned";
-  const term =
-    vocab[killchain] ??
-    vocab[killchain.trim()] ??
-    lookupVocabTerm({ killchain: vocab }, "killchain", killchain);
-  const stage = term?.stage;
+  const stage = lookupVocabTerm(
+    { killchain: vocab },
+    "killchain",
+    killchain,
+  )?.stage;
   if (
     stage === "Initial Foothold" ||
     stage === "Network Propagation" ||
@@ -210,8 +204,12 @@ export function positionKillchainSatellites(
 ): void {
   if (!threatPositions.size) return;
 
-  const fallbackY =
-    Math.max(...[...threatPositions.values()].map((point) => point.y)) + 1.8;
+  // A loop: spreading a large corpus's threats into Math.max overflows the stack.
+  let fallbackY = -Infinity;
+  for (const { y } of threatPositions.values()) {
+    fallbackY = Math.max(fallbackY, y);
+  }
+  fallbackY += 1.8;
 
   graph.forEachNode((node, attrs) => {
     if (!visibleIds.has(node) || attrs.objectType === "threat") return;

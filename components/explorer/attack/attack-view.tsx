@@ -33,9 +33,7 @@ function coverageOf(technique: AttackTechniqueMapping): {
   level: Coverage;
   detections: number;
 } {
-  let detections = 0;
-  for (const object of technique.objects)
-    if (object.role !== "threat") detections += 1;
+  const { detections } = technique;
   if (detections > 0) return { level: "detected", detections };
   return { level: technique.objects.length ? "gap" : "none", detections: 0 };
 }
@@ -248,11 +246,7 @@ export function AttackView() {
   const marked = useMemo(() => {
     const summary = selectedId ? catalog.summaries.get(selectedId) : undefined;
     if (!summary) return new Set<string>();
-    return new Set(
-      resolveObjectTechniques(catalog.graph, summary).map((t) =>
-        t.toUpperCase(),
-      ),
-    );
+    return new Set(resolveObjectTechniques(catalog.graph, summary));
   }, [catalog, selectedId]);
 
   const toggle = useCallback(
@@ -277,14 +271,18 @@ export function AttackView() {
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line px-5 pt-4 pb-4">
         <div className="flex items-end gap-6">
           <div>
-            <Caption>att&amp;ck coverage · {model.versionLabel}</Caption>
+            <Caption>
+              {["att&ck", matrix.toLowerCase(), model.versionLabel]
+                .filter(Boolean)
+                .join(" · ")}
+            </Caption>
             <p className="mt-1 flex items-baseline gap-2">
               <span className="text-3xl font-bold tracking-[-0.03em] text-ink">
                 {share}%
               </span>
               <span className="text-sm text-muted">
-                of the techniques in the library are detected by an objective or
-                a rule
+                of the {matrix} techniques in the library are detected by an
+                objective or a rule
               </span>
             </p>
           </div>

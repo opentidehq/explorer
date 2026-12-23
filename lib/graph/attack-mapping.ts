@@ -1,6 +1,5 @@
 import {
-  getType,
-  parents,
+  normalizeTechniques,
   techniquesResolver,
   type GraphContext,
 } from "@/lib/opentide/graph";
@@ -10,10 +9,19 @@ import {
   type VocabIndex,
   type VocabTerm,
 } from "@/lib/opentide/vocab";
-import type { BundleObjectSummary } from "@/lib/opentide/types";
-import type { CoverageCounts } from "@/lib/graph/list-view-data";
+import type { BundleObjectSummary, ObjectType } from "@/lib/opentide/types";
 
-export type AttackObjectRole = "threat" | "objective" | "signal" | "rule";
+/**
+ * ATT&CK coverage, by one definition for every view:
+ *
+ * - a technique is *in the library* when an object resolves to it (`resolveObjectTechniques`);
+ * - it is *detected* when one of those objects is an objective, a signal or a rule: a threat
+ *   alone is a gap;
+ * - each id counts on its own. Covering T1059 does not cover T1059.001, nor the reverse, as in
+ *   opentide's own reports;
+ * - Enterprise, ICS and Mobile are separate matrices, and a share is always of one of them.
+ */
+
 export type AttackMatrixKind = "Enterprise" | "ICS" | "Mobile";
 
 export interface AttackTechniqueMapping {
@@ -22,12 +30,21 @@ export interface AttackTechniqueMapping {
   description?: string;
   tactic: string;
   matrix: AttackMatrixKind;
-  objects: Array<{ id: string; name: string; role: AttackObjectRole }>;
+  objects: AttackObject[];
+  /** How many of the objects detect it: objectives, signals and rules. */
+  detections: number;
+}
+
+export interface AttackObject {
+  id: string;
+  name: string;
+  role: ObjectType;
 }
 
 export interface AttackMatrixModel {
   matrix: AttackMatrixKind;
-  versionLabel: string;
+  /** The ATT&CK version the vocabulary names, or null. */
+  versionLabel: string | null;
   tactics: string[];
   techniques: AttackTechniqueMapping[];
   techniqueById: Map<string, AttackTechniqueMapping>;
@@ -46,7 +63,10 @@ const ENTERPRISE_TACTIC_ORDER = [
   "execution",
   "persistence",
   "privilege-escalation",
+  // ATT&CK 19 split Defense Evasion into the two that follow it.
   "defense-evasion",
+  "stealth",
+  "defense-impairment",
   "credential-access",
   "discovery",
   "lateral-movement",
@@ -100,6 +120,8 @@ const TACTIC_LABELS: Record<string, string> = {
   persistence: "Persistence",
   "privilege-escalation": "Privilege Escalation",
   "defense-evasion": "Defense Evasion",
+  stealth: "Stealth",
+  "defense-impairment": "Defense Impairment",
   "credential-access": "Credential Access",
   discovery: "Discovery",
   "lateral-movement": "Lateral Movement",
@@ -112,15 +134,14 @@ const TACTIC_LABELS: Record<string, string> = {
   "impair-process-control": "Impair Process Control",
 };
 
-function normalizeTactic(stage: string | undefined): string {
-  if (!stage) return "uncategorized";
-  const key = stage
+const UNCATEGORIZED = "uncategorized";
+
+function normalizeTactic(stage: string): string {
+  return stage
     .trim()
     .toLowerCase()
     .replace(/priviledge/g, "privilege")
-    .replace(/_/g, "-")
-    .replace(/\s+/g, "-");
-  return key;
+    .replace(/[_\s]+/g, "-");
 }
 
 function parseMatrixFromName(name: string): AttackMatrixKind | null {
@@ -162,96 +183,81 @@ export function parseAttackMatrix(term: VocabTerm): AttackMatrixKind {
   );
 }
 
-function techniqueLookupKey(id: string): string {
-  return id.trim().toUpperCase();
-}
-
-function tacticsFromCompoundKeys(
-  bucket: Record<string, VocabTerm>,
-  techniqueId: string,
-): string[] {
-  const normalizedId = techniqueLookupKey(techniqueId);
-  const suffix = `::${normalizedId}`;
-  const tactics: string[] = [];
-
-  for (const key of Object.keys(bucket)) {
-    if (!key.includes("::") || !key.endsWith(suffix)) continue;
-    const tactic = key.slice(0, key.length - suffix.length);
-    if (!tactic || /^T\d/i.test(tactic)) continue;
-    tactics.push(normalizeTactic(tactic));
-  }
-
-  return [...new Set(tactics)];
-}
-
-function resolveTechniqueTactics(
-  index: VocabIndex,
-  techniqueId: string,
-  term: VocabTerm | undefined,
-): string[] {
-  const raw = term?.stages?.length
-    ? term.stages
-    : term?.stage
-      ? [term.stage]
-      : [];
-  if (raw.length) {
-    return [...new Set(raw.map(normalizeTactic))];
-  }
-
-  const bucket = index["att&ck"];
-  if (bucket) {
-    const fromKeys = tacticsFromCompoundKeys(bucket, techniqueId);
-    if (fromKeys.length) return fromKeys;
-  }
-
-  return ["uncategorized"];
-}
-
-function resolveTechniqueMeta(
-  index: VocabIndex,
-  techniqueId: string,
-  termHint?: VocabTerm,
-): {
+interface TechniqueMeta {
+  techniqueId: string;
   name: string;
   description?: string;
   matrix: AttackMatrixKind;
   tactics: string[];
-} {
-  const term =
-    termHint ??
-    lookupVocabTerm(index, "att&ck", techniqueId) ??
-    lookupVocabTerm(index, "att&ck", techniqueLookupKey(techniqueId));
-
-  const name = term
-    ? formatVocabDisplayName(term.name)
-    : techniqueId.toUpperCase();
-  const matrix = term ? parseAttackMatrix(term) : "Enterprise";
-  const tactics = resolveTechniqueTactics(index, techniqueId, term);
-
-  return {
-    name,
-    description: term?.description,
-    matrix,
-    tactics,
-  };
 }
 
-function listMatrixTechniqueIds(
-  index: VocabIndex,
-  matrix: AttackMatrixKind,
-): string[] {
-  const bucket = index["att&ck"];
-  if (!bucket) return [];
+interface AttackVocabulary {
+  versionLabel: string | null;
+  byId: Map<string, TechniqueMeta>;
+}
 
-  const ids: string[] = [];
-  for (const [key, term] of Object.entries(bucket)) {
-    if (!/^T\d/i.test(key)) continue;
-    const techniqueId = techniqueLookupKey(key);
-    if (parseAttackMatrix(term) !== matrix) continue;
-    ids.push(techniqueId);
+const TECHNIQUE_KEY_RE = /^(?:(.*)::)?(T\d[\w.]*)$/i;
+
+/** The vocabulary's techniques, read once: a vocabulary has thousands of keys, some compound. */
+const vocabularies = new WeakMap<VocabIndex, AttackVocabulary>();
+
+function attackVocabulary(index: VocabIndex): AttackVocabulary {
+  let vocabulary = vocabularies.get(index);
+  if (vocabulary) return vocabulary;
+
+  const byId = new Map<string, TechniqueMeta>();
+  /** Tactics named only by a compound key: `Initial Access::T1195`. */
+  const keyed = new Map<string, Set<string>>();
+  for (const [key, term] of Object.entries(index["att&ck"] ?? {})) {
+    const [, tactic, id] = key.match(TECHNIQUE_KEY_RE) ?? [];
+    const techniqueId = id?.toUpperCase();
+    if (!techniqueId) continue;
+    if (tactic) {
+      const tactics = keyed.get(techniqueId) ?? new Set();
+      keyed.set(techniqueId, tactics.add(normalizeTactic(tactic)));
+    } else if (!byId.has(techniqueId)) {
+      byId.set(techniqueId, {
+        techniqueId,
+        name: formatVocabDisplayName(term.name),
+        description: term.description,
+        matrix: parseAttackMatrix(term),
+        tactics: termTactics(term),
+      });
+    }
+  }
+  for (const meta of byId.values()) {
+    if (meta.tactics.length) continue;
+    const tactics = keyed.get(meta.techniqueId);
+    meta.tactics = tactics ? [...tactics] : [UNCATEGORIZED];
   }
 
-  return [...new Set(ids)].toSorted((a, b) => a.localeCompare(b));
+  vocabulary = { byId, versionLabel: detectAttackVersionLabel(index) };
+  vocabularies.set(index, vocabulary);
+  return vocabulary;
+}
+
+function termTactics(term: VocabTerm): string[] {
+  const stages = term.stages?.length ? term.stages : [term.stage];
+  return [
+    ...new Set(
+      stages.flatMap((stage) => (stage ? normalizeTactic(stage) : [])),
+    ),
+  ];
+}
+
+/** A technique the corpus names, known to the vocabulary or not. */
+function techniqueMeta(index: VocabIndex, techniqueId: string): TechniqueMeta {
+  const known = attackVocabulary(index).byId.get(techniqueId);
+  if (known) return known;
+  const term = lookupVocabTerm(index, "att&ck", techniqueId);
+  const tactics = term ? termTactics(term) : [];
+  return {
+    techniqueId,
+    name: term ? formatVocabDisplayName(term.name) : techniqueId,
+    description: term?.description,
+    matrix: term ? parseAttackMatrix(term) : "Enterprise",
+    tactics: tactics.length ? tactics : [UNCATEGORIZED],
+  };
 }
 
 /**
@@ -260,7 +266,11 @@ function listMatrixTechniqueIds(
  */
 const resolvedTechniques = new WeakMap<GraphContext, Map<string, string[]>>();
 
-/** Resolve ATT&CK techniques for an object, including signal inheritance from parent objective. */
+/**
+ * An object's ATT&CK techniques, in upper case: its own, and those it takes from what it
+ * detects. The generator resolves them into the summary; the graph supplies a rule's
+ * detection model's, and everything for a bundle without them.
+ */
 export function resolveObjectTechniques(
   ctx: GraphContext,
   summary: BundleObjectSummary,
@@ -272,234 +282,148 @@ export function resolveObjectTechniques(
   }
   let techniques = cache.get(summary.uuid);
   if (!techniques) {
-    techniques = resolveUncached(ctx, summary);
+    const stated = normalizeTechniques(summary.techniques);
+    const partial = summary.type === "rule" || summary.type === "signal";
+    techniques =
+      stated.length && !partial
+        ? stated
+        : [...new Set([...stated, ...techniquesResolver(ctx, summary.uuid)])];
     cache.set(summary.uuid, techniques);
   }
   return techniques;
 }
 
-function resolveUncached(
-  ctx: GraphContext,
-  summary: BundleObjectSummary,
-): string[] {
-  if (summary.type === "signal") {
-    for (const parentId of parents(ctx, summary.uuid)) {
-      if (getType(ctx, parentId, true) === "objective") {
-        return techniquesResolver(ctx, parentId, true);
-      }
-    }
-    return summary.techniques;
-  }
-
-  if (summary.techniques.length > 0) {
-    return summary.techniques;
-  }
-
-  return techniquesResolver(ctx, summary.uuid, true);
-}
-
 function sortTactics(
-  tactics: Iterable<string>,
+  tactics: ReadonlySet<string>,
   matrix: AttackMatrixKind,
 ): string[] {
-  const unique = [...new Set(tactics)];
   const order = TACTIC_ORDER_BY_MATRIX[matrix];
-  const uniqueSet = new Set(unique);
-  const orderSet = new Set<string>(order);
-  const ordered = order.filter((t) => uniqueSet.has(t));
-  const rest = unique
-    .filter((t) => !orderSet.has(t))
-    .toSorted((a, b) =>
-      (TACTIC_LABELS[a] ?? a).localeCompare(TACTIC_LABELS[b] ?? b),
-    );
-  return [...ordered, ...rest];
+  const rest = [...tactics].filter((tactic) => !order.includes(tactic));
+  return [
+    ...order.filter((tactic) => tactics.has(tactic)),
+    ...rest.toSorted((a, b) =>
+      formatTacticLabel(a).localeCompare(formatTacticLabel(b)),
+    ),
+  ];
 }
 
-/** Latest ATT&CK version hint from vocab technique links (e.g. attack.mitre.org vX). */
-export function detectAttackVersionLabel(index: VocabIndex): string {
-  const bucket = index["att&ck"];
-  if (!bucket) return "vocabulary";
-
-  let best: { version: string; score: number } | null = null;
-
-  for (const term of Object.values(bucket)) {
-    const link = term.link ?? "";
-    const match = link.match(/attack\.mitre\.org\/versions\/v([\d.]+)/i);
-    if (!match?.[1]) continue;
-    const version = match[1];
-    const score = version
-      .split(".")
-      .reduce(
-        (acc, part, i) => acc + Number.parseInt(part, 10) * 10 ** (4 - i),
-        0,
-      );
-    if (!best || score > best.score) best = { version, score };
+/** The ATT&CK version the vocabulary's links name (attack.mitre.org/versions/vX), if any does. */
+export function detectAttackVersionLabel(index: VocabIndex): string | null {
+  let best: string | null = null;
+  for (const { link } of Object.values(index["att&ck"] ?? {})) {
+    const version = link?.match(
+      /attack\.mitre\.org\/versions\/v([\d.]+)/i,
+    )?.[1];
+    if (!version) continue;
+    if (best === null || byNumber.compare(version, best) > 0) best = version;
   }
-
-  return best ? `v${best.version}` : "latest";
+  return best && `v${best}`;
 }
 
-/** Map visible corpus objects onto ATT&CK techniques with inheritance. */
+const byNumber = new Intl.Collator("en", { numeric: true });
+
+/** The objects per technique. Threats name techniques; every other type detects them. */
+function objectsByTechnique(
+  ctx: GraphContext,
+  summaries: readonly BundleObjectSummary[],
+  visibleIds?: ReadonlySet<string>,
+): Map<string, AttackObject[]> {
+  const byTechnique = new Map<string, AttackObject[]>();
+  for (const summary of summaries) {
+    if (visibleIds && !visibleIds.has(summary.uuid)) continue;
+    const { uuid: id, name, type: role } = summary;
+    for (const techniqueId of resolveObjectTechniques(ctx, summary)) {
+      const objects = byTechnique.get(techniqueId);
+      if (objects) objects.push({ id, name, role });
+      else byTechnique.set(techniqueId, [{ id, name, role }]);
+    }
+  }
+  return byTechnique;
+}
+
+function detectionCount(objects: readonly AttackObject[]): number {
+  return objects.filter((object) => object.role !== "threat").length;
+}
+
+/** Map visible corpus objects onto one matrix: every technique it has, and who names it. */
 export function buildAttackMatrixModel(
   ctx: GraphContext,
-  summaries: BundleObjectSummary[],
-  visibleIds: Set<string>,
+  summaries: readonly BundleObjectSummary[],
+  visibleIds: ReadonlySet<string>,
   vocabIndex: VocabIndex,
   matrix: AttackMatrixKind = "Enterprise",
 ): AttackMatrixModel {
-  const coverage = new Map<
-    string,
-    Array<{ id: string; name: string; role: AttackObjectRole }>
-  >();
-
-  for (const summary of summaries) {
-    if (!visibleIds.has(summary.uuid)) continue;
-    if (
-      summary.type !== "threat" &&
-      summary.type !== "objective" &&
-      summary.type !== "signal" &&
-      summary.type !== "rule"
-    ) {
-      continue;
-    }
-
-    const techniques = resolveObjectTechniques(ctx, summary);
-    for (const rawId of techniques) {
-      const techniqueId = techniqueLookupKey(rawId);
-      const meta = resolveTechniqueMeta(vocabIndex, techniqueId);
-      if (meta.matrix !== matrix) continue;
-
-      let objects = coverage.get(techniqueId);
-      if (!objects) {
-        objects = [];
-        coverage.set(techniqueId, objects);
-      }
-
-      if (!objects.some((o) => o.id === summary.uuid)) {
-        objects.push({
-          id: summary.uuid,
-          name: summary.name,
-          role: summary.type as AttackObjectRole,
-        });
-      }
+  const objectsOf = objectsByTechnique(ctx, summaries, visibleIds);
+  const { byId, versionLabel } = attackVocabulary(vocabIndex);
+  const metas = [...byId.values()];
+  for (const techniqueId of objectsOf.keys()) {
+    if (!byId.has(techniqueId)) {
+      metas.push(techniqueMeta(vocabIndex, techniqueId));
     }
   }
 
   const techniqueById = new Map<string, AttackTechniqueMapping>();
   const placements: AttackTechniqueMapping[] = [];
-  const tacticSet = new Set<string>();
-
-  const attackBucket = vocabIndex["att&ck"];
-  const techniqueIds = listMatrixTechniqueIds(vocabIndex, matrix);
-  for (const techniqueId of techniqueIds) {
-    const termHint =
-      attackBucket?.[techniqueId] ??
-      attackBucket?.[techniqueLookupKey(techniqueId)];
-    const meta = resolveTechniqueMeta(vocabIndex, techniqueId, termHint);
-    const objects = coverage.get(techniqueId) ?? [];
-
-    const base: AttackTechniqueMapping = {
-      techniqueId,
-      name: meta.name,
-      description: meta.description,
-      tactic: meta.tactics[0] ?? "uncategorized",
-      matrix,
-      objects,
-    };
-    techniqueById.set(techniqueId, base);
-
-    for (const tactic of meta.tactics) {
-      tacticSet.add(tactic);
-      placements.push({
-        ...base,
-        tactic,
-      });
-    }
-  }
-
-  for (const [techniqueId, objects] of coverage) {
-    if (techniqueById.has(techniqueId)) continue;
-    const meta = resolveTechniqueMeta(vocabIndex, techniqueId);
+  const tactics = new Set<string>();
+  for (const { tactics: placed, ...meta } of metas) {
     if (meta.matrix !== matrix) continue;
-
-    const base: AttackTechniqueMapping = {
-      techniqueId,
-      name: meta.name,
-      description: meta.description,
-      tactic: meta.tactics[0] ?? "uncategorized",
-      matrix,
-      objects,
-    };
-    techniqueById.set(techniqueId, base);
-
-    for (const tactic of meta.tactics) {
-      tacticSet.add(tactic);
-      placements.push({ ...base, tactic });
+    const objects = objectsOf.get(meta.techniqueId) ?? [];
+    const detections = detectionCount(objects);
+    for (const tactic of placed) {
+      const placement = { ...meta, tactic, objects, detections };
+      if (!techniqueById.has(meta.techniqueId)) {
+        techniqueById.set(meta.techniqueId, placement);
+      }
+      tactics.add(tactic);
+      placements.push(placement);
     }
   }
-
-  placements.sort((a, b) => {
-    const tacticCmp = a.tactic.localeCompare(b.tactic);
-    if (tacticCmp !== 0) return tacticCmp;
-    return a.techniqueId.localeCompare(b.techniqueId);
-  });
+  placements.sort((a, b) =>
+    a.techniqueId < b.techniqueId ? -1 : a.techniqueId > b.techniqueId ? 1 : 0,
+  );
 
   return {
     matrix,
-    versionLabel: detectAttackVersionLabel(vocabIndex),
-    tactics: sortTactics(tacticSet, matrix),
+    versionLabel,
+    tactics: sortTactics(tactics, matrix),
     techniques: placements,
     techniqueById,
   };
 }
 
+export interface AttackCoverage {
+  matrix: AttackMatrixKind;
+  /** Techniques of the matrix an object resolves to. */
+  inLibrary: number;
+  /** Of those, the ones an objective, a signal or a rule detects. */
+  detected: number;
+}
+
+/**
+ * Coverage of the whole library per matrix it touches, the one it says most about first. The
+ * matrix view shows the same numbers when nothing is filtered.
+ */
+export function attackCoverage(
+  ctx: GraphContext,
+  summaries: readonly BundleObjectSummary[],
+  vocabIndex: VocabIndex,
+): AttackCoverage[] {
+  const rows = ATTACK_MATRIX_KINDS.map((matrix) => ({
+    matrix,
+    inLibrary: 0,
+    detected: 0,
+  }));
+  for (const [techniqueId, objects] of objectsByTechnique(ctx, summaries)) {
+    const { matrix } = techniqueMeta(vocabIndex, techniqueId);
+    const row = rows.find((entry) => entry.matrix === matrix)!;
+    row.inLibrary += 1;
+    if (detectionCount(objects) > 0) row.detected += 1;
+  }
+  return rows
+    .filter((row) => row.inLibrary > 0)
+    .toSorted((a, b) => b.inLibrary - a.inLibrary);
+}
+
 export function formatTacticLabel(tactic: string): string {
   return TACTIC_LABELS[tactic] ?? tactic.replace(/-/g, " ");
-}
-
-/** Lucide icon slug per ATT&CK tactic (see attack-matrix-view icon map). */
-const TACTIC_ICON_SLUGS: Record<string, string> = {
-  reconnaissance: "binoculars",
-  "resource-development": "package-plus",
-  "initial-access": "door-open",
-  execution: "terminal",
-  persistence: "repeat",
-  "privilege-escalation": "arrow-up-circle",
-  "defense-evasion": "ghost",
-  "credential-access": "key-round",
-  discovery: "scan-search",
-  "lateral-movement": "move-horizontal",
-  collection: "folder-input",
-  "command-and-control": "radio",
-  exfiltration: "upload",
-  impact: "zap",
-  evasion: "eye-off",
-  "inhibit-response-function": "shield-off",
-  "impair-process-control": "cog",
-  uncategorized: "circle-help",
-};
-
-export function getTacticIconSlug(tactic: string): string {
-  return TACTIC_ICON_SLUGS[tactic] ?? "circle-help";
-}
-
-export function techniquesForTactic(
-  model: AttackMatrixModel,
-  tactic: string,
-): AttackTechniqueMapping[] {
-  return model.techniques.filter((t) => t.tactic === tactic);
-}
-
-export function isTechniqueCovered(technique: AttackTechniqueMapping): boolean {
-  return technique.objects.length > 0;
-}
-
-export function coverageCountsForTechnique(
-  technique: AttackTechniqueMapping,
-): CoverageCounts {
-  const counts: CoverageCounts = {};
-  for (const obj of technique.objects) {
-    counts[obj.role] = (counts[obj.role] ?? 0) + 1;
-  }
-  return counts;
 }

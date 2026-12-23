@@ -1,19 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildCorpusGraph, getCausalChain } from "@/lib/graph/corpus-graph";
-import {
-  applyListViewFocus,
-  buildListViewModel,
-  coverageForObjective,
-  coverageForRule,
-  coverageForThreat,
-  getRelatedIdsForPreview,
-} from "@/lib/graph/list-view-data";
+import { buildListViewModel } from "@/lib/graph/list-view-data";
 import { createGraphContext } from "@/lib/opentide/graph";
-import type {
-  ExplorerBundle,
-  ModelsIndex,
-  ObjectBody,
-} from "@/lib/opentide/types";
+import type { ModelsIndex, ObjectBody } from "@/lib/opentide/types";
 
 const THREAT_ID = "59548b96-9b01-414c-badd-c0bf2ab40d9a";
 const THREAT_B_ID = "69548b96-9b01-414c-badd-c0bf2ab40d9b";
@@ -164,24 +152,14 @@ function makeFixture() {
     },
   ];
 
-  const ctx = createGraphContext({ models, flatIndex, chaining: {} });
+  const ctx = createGraphContext({ models, flatIndex });
   const visibleIds = new Set(summaries.map((s) => s.uuid));
 
-  const bundle: ExplorerBundle = {
-    version: "test",
-    generatedAt: "2025-01-01T00:00:00Z",
-    models,
-    flatIndex,
-    chaining: {},
-    signals: models.signal ?? {},
-    summaries,
-  };
-
-  return { ctx, summaries, visibleIds, bundle };
+  return { ctx, summaries, visibleIds };
 }
 
 describe("buildListViewModel", () => {
-  it("builds threat-objective-rule links and nests signals under objectives", () => {
+  it("gives an objective its rules, and nests signals under objectives", () => {
     const { ctx, summaries, visibleIds } = makeFixture();
     const model = buildListViewModel(ctx, summaries, visibleIds);
 
@@ -195,11 +173,6 @@ describe("buildListViewModel", () => {
       [RULE_ID, SIGNAL_RULE_ID].toSorted(),
     );
     expect(model.rules).toHaveLength(2);
-
-    const kinds = model.links.map((l) => l.kind);
-    expect(kinds).toContain("threat-objective");
-    expect(kinds).toContain("objective-signal");
-    expect(kinds).toContain("objective-rule");
   });
 
   it("respects visibleIds filtering", () => {
@@ -209,7 +182,6 @@ describe("buildListViewModel", () => {
 
     expect(model.threats).toHaveLength(1);
     expect(model.rules).toHaveLength(0);
-    expect(model.links.every((l) => l.kind === "threat-objective")).toBe(true);
   });
 });
 
@@ -233,105 +205,5 @@ describe("buildListViewModel with partial chains", () => {
     const { ctx, summaries, visibleIds } = makeFixture();
     const model = buildListViewModel(ctx, summaries, visibleIds);
     expect(model.looseSignals).toEqual([]);
-  });
-});
-
-describe("applyListViewFocus", () => {
-  it("keeps all rows and moves focus members to the top", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    const focused = applyListViewFocus(
-      model,
-      new Set([THREAT_ID, OBJECTIVE_ID, SIGNAL_ID, RULE_ID, SIGNAL_RULE_ID]),
-    );
-
-    expect(focused.threats.map((t) => t.id)[0]).toBe(THREAT_ID);
-    expect(focused.threats).toHaveLength(2);
-    expect(focused.objectives.map((row) => row.objective.id)[0]).toBe(
-      OBJECTIVE_ID,
-    );
-    expect(focused.objectives).toHaveLength(2);
-    expect(focused.rules.map((r) => r.id).toSorted()).toEqual(
-      [RULE_ID, SIGNAL_RULE_ID].toSorted(),
-    );
-  });
-
-  it("returns the model unchanged when focus is null", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    expect(applyListViewFocus(model, null)).toBe(model);
-  });
-
-  it("moves parent objective to top when a signal is in focus", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    const focused = applyListViewFocus(model, new Set([SIGNAL_ID]));
-
-    expect(focused.objectives.map((row) => row.objective.id)[0]).toBe(
-      OBJECTIVE_ID,
-    );
-  });
-
-  it("preserves signal order under an objective when focusing a signal", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    const baselineRow = model.objectives.find(
-      (entry) => entry.objective.id === OBJECTIVE_ID,
-    );
-    const focused = applyListViewFocus(model, new Set([SIGNAL_B_ID]));
-    const focusedRow = focused.objectives.find(
-      (entry) => entry.objective.id === OBJECTIVE_ID,
-    );
-
-    expect(focusedRow?.signalIds).toEqual(baselineRow?.signalIds);
-  });
-});
-
-describe("getRelatedIdsForPreview", () => {
-  it("returns the same node set as getCausalChain for detection paths", () => {
-    const { bundle } = makeFixture();
-    const corpus = buildCorpusGraph(bundle);
-    const expected = getCausalChain(corpus, SIGNAL_RULE_ID).nodes;
-    const preview = getRelatedIdsForPreview(corpus, SIGNAL_RULE_ID);
-    expect([...preview].toSorted()).toEqual([...expected].toSorted());
-    expect(preview.has(THREAT_ID)).toBe(true);
-    expect(preview.has(OBJECTIVE_ID)).toBe(true);
-    expect(preview.has(SIGNAL_ID)).toBe(true);
-    expect(preview.has(SIGNAL_RULE_ID)).toBe(true);
-    expect(preview.has(THREAT_B_ID)).toBe(false);
-  });
-});
-
-describe("coverage helpers", () => {
-  it("counts linked objectives and rules for threats", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    expect(coverageForThreat(THREAT_ID, model)).toEqual({
-      objective: 1,
-      rule: 2,
-    });
-  });
-
-  it("counts threats, signals, and rules on objective rows", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    const row = model.objectives.find(
-      (entry) => entry.objective.id === OBJECTIVE_ID,
-    )!;
-    expect(coverageForObjective(row)).toEqual({
-      threat: 1,
-      signal: 2,
-      rule: 2,
-    });
-  });
-
-  it("rolls up chain members for rules", () => {
-    const { ctx, summaries, visibleIds } = makeFixture();
-    const model = buildListViewModel(ctx, summaries, visibleIds);
-    expect(coverageForRule(RULE_ID, model)).toEqual({
-      objective: 1,
-      threat: 1,
-      signal: 2,
-    });
   });
 });

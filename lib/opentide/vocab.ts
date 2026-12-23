@@ -1,3 +1,4 @@
+import { emptyIndex } from "@/lib/opentide/json";
 import { safeHttpUrl } from "@/lib/opentide/safe-href";
 
 export interface VocabTerm {
@@ -33,9 +34,9 @@ export function isSlimVocab(value: unknown): value is SlimVocab {
 
 /** Expand a slim vocab into the keyed index; aliases share one term object. */
 export function expandSlimVocab(slim: SlimVocab): VocabIndex {
-  const index: VocabIndex = {};
+  const index: VocabIndex = emptyIndex();
   for (const [bucket, { terms, keys }] of Object.entries(slim.vocabs)) {
-    const entries: Record<string, VocabTerm> = {};
+    const entries = emptyIndex<VocabTerm>();
     for (const [key, position] of Object.entries(keys)) {
       const term = terms[position];
       if (term) entries[key] = term;
@@ -84,8 +85,8 @@ export function lookupVocabTerm(
   const bucket = index[vocab];
   if (!bucket) return undefined;
   const trimmed = value.trim();
-  const direct = bucket[value] ?? bucket[trimmed];
-  if (direct) return direct;
+  // An own key: the value is the corpus's, and may be `constructor`.
+  if (Object.hasOwn(bucket, trimmed)) return bucket[trimmed];
   return bucketHandles(bucket).get(trimmed.toLowerCase());
 }
 
@@ -104,19 +105,6 @@ export function formatActorFallbackLabel(value: string): string {
   if (/^G\d{4}$/i.test(id)) return id.toUpperCase();
   if (/^[0-9a-f-]{36}$/i.test(id)) return `${id.slice(0, 8)}…`;
   return id;
-}
-
-/** Resolve `support::enabled` style chaining relation keys */
-export function lookupChainingRelation(
-  index: VocabIndex,
-  relation: string,
-): VocabTerm | undefined {
-  const bucket = index["chaining_relations"];
-  if (!bucket) return undefined;
-  const short = relation.includes("::")
-    ? relation.split("::").pop()!
-    : relation;
-  return bucket[relation] ?? bucket[short];
 }
 
 /** Unwrap `{ name }` / `{ id }` refs before stringifying (ThreatActor objects). */
@@ -147,19 +135,10 @@ function collectPillItems(item: unknown): string[] {
 export function splitPillValues(value: unknown): string[] {
   let raw: string[];
   if (typeof value === "string") {
-    if (value.includes(";")) {
-      raw = value.split(";").flatMap((s) => {
-        const trimmed = s.trim();
-        return trimmed ? [trimmed] : [];
-      });
-    } else if (value.includes(",")) {
-      raw = value.split(",").flatMap((s) => {
-        const trimmed = s.trim();
-        return trimmed ? [trimmed] : [];
-      });
-    } else {
-      raw = value.trim() ? [value.trim()] : [];
-    }
+    raw = value
+      .split(value.includes(";") ? ";" : ",")
+      .map((item) => item.trim())
+      .filter(Boolean);
   } else {
     raw = collectPillItems(value);
   }

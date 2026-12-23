@@ -22,6 +22,7 @@ import { firstString } from "@/lib/explorer/fields";
 import { linkCount, linkGroups } from "@/lib/explorer/links";
 import { getThreatKillchain } from "@/lib/graph/killchain-grouping";
 import { TYPE_PLURALS, TYPE_QUESTIONS } from "@/lib/graph/type-icons";
+import { platformLabel } from "@/lib/opentide/platforms";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 
 function useCopy(): [boolean, (text: string) => void] {
@@ -85,7 +86,7 @@ function headlineTags(summary: BundleObjectSummary, body: ObjectBody) {
       });
     }
     for (const platform of summary.platforms.slice(0, 3)) {
-      tags.push({ text: platform, tone: "outline" });
+      tags.push({ text: platformLabel(platform), tone: "outline" });
     }
   }
   return tags;

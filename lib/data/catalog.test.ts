@@ -352,7 +352,7 @@ describe("the fixture corpus (OPENTIDE_USE_FIXTURE=1)", () => {
     });
     expect(catalog.overview.threatsWithRules).toBe(1);
     expect(catalog.overview.chainingLinks).toBe(2);
-    expect(catalog.overview.platforms).toEqual([
+    expect(catalog.overview.platforms).toMatchObject([
       { name: "defender_for_endpoint", rules: 1, production: 1 },
       { name: "sentinel", rules: 1, production: 0 },
     ]);

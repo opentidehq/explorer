@@ -33,17 +33,9 @@ export interface BundleSource {
   ref: string;
 }
 
-export interface StagingPlatformSummary {
-  production: number;
-  staging: number;
-  other: number;
-}
-
 export interface StagingIndex {
   /** uuid → platform → deployment status */
   deployments: Record<string, Record<string, string>>;
-  /** platform → rollout counts */
-  platformSummary: Record<string, StagingPlatformSummary>;
   /** uuids with any STAGING platform deployment */
   stagingObjects: string[];
   /** uuids with any PRODUCTION platform deployment */
@@ -84,10 +76,6 @@ export interface SearchDocument {
   status?: string;
   content: string;
   relatedCount: number;
-}
-
-export interface ExplorerSearchIndex {
-  documents: SearchDocument[];
 }
 
 export const OBJECT_TYPES: readonly ObjectType[] = [

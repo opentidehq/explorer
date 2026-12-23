@@ -1,16 +1,15 @@
 import {
   FIELD_REGISTRY,
+  buildEnrichedBody,
   resolveFieldValue,
   type FieldDefinition,
 } from "@/lib/opentide/field-registry";
-import { buildEnrichedBody } from "@/lib/opentide/metadata-fields";
-import type {
-  BundleObjectSummary,
-  ObjectBody,
-  ObjectType,
-} from "@/lib/opentide/types";
+import { ownTechniques as techniquesOf } from "@/lib/opentide/graph";
+import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
 import { safeHttpUrl } from "@/lib/opentide/safe-href";
 import { splitPillValues } from "@/lib/opentide/vocab";
+
+export { extractObjectDescription as objectDescription } from "@/lib/opentide/object-description";
 
 /**
  * An object's spec fields, sorted for the inspector: single values become facts, lists become
@@ -69,7 +68,7 @@ export function fieldGroups(
   const groups: FieldGroups = { facts: [], lists: [], prose: [] };
   const seen = new Set<string>();
 
-  for (const field of FIELD_REGISTRY[summary.type as ObjectType] ?? []) {
+  for (const field of FIELD_REGISTRY[summary.type]) {
     if (DEDICATED.has(field.path) || field.format === "attack") continue;
     // Objective pins also describe their embedded signals; those render with the signal.
     if (
@@ -110,32 +109,7 @@ export function ownTechniques(
   summary: BundleObjectSummary,
   body: ObjectBody,
 ): string[] {
-  const section =
-    summary.type === "threat"
-      ? (body["threat"] as ObjectBody | undefined)
-      : summary.type === "objective"
-        ? (body["objective"] as ObjectBody | undefined)
-        : body;
-  for (const key of ["mitre_attack", "att&ck", "attack", "techniques"]) {
-    const value = section?.[key];
-    if (Array.isArray(value) && value.length) {
-      return value.filter((item): item is string => typeof item === "string");
-    }
-  }
-  return [];
-}
-
-/** The prose that describes an object, wherever its type keeps it. */
-export function objectDescription(body: ObjectBody | undefined): string | null {
-  if (!body) return null;
-  for (const candidate of [
-    body["description"],
-    (body["threat"] as ObjectBody | undefined)?.["description"],
-    (body["objective"] as ObjectBody | undefined)?.["description"],
-  ]) {
-    if (typeof candidate === "string" && candidate.trim()) return candidate;
-  }
-  return null;
+  return techniquesOf(summary.type, body);
 }
 
 /** First non-empty string at any of the given keys. */
@@ -156,5 +130,8 @@ export function sourceUrl(
   path: string | undefined,
 ): string | null {
   if (!source || !path) return null;
-  return safeHttpUrl(`${source.repository}/blob/${source.ref}/${path}`);
+  // A file name can hold `#` or a space, which mean something else in a URL.
+  const file = path.split("/").map(encodeURIComponent).join("/");
+  const repository = source.repository.replace(/\/+$/, "");
+  return safeHttpUrl(`${repository}/blob/${encodeURI(source.ref)}/${file}`);
 }

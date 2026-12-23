@@ -1,10 +1,10 @@
 import {
-  chainResolver,
-  childs,
   createGraphContext,
+  effectiveSignals,
   getType,
+  mentionedSignal,
   parents,
-  ruleDetectionSources,
+  type GraphContext,
 } from "@/lib/opentide/graph";
 import type { ExplorerBundle, ObjectType } from "@/lib/opentide/types";
 
@@ -24,6 +24,8 @@ export interface CorpusEdge {
   target: string;
   label: string;
   kind: GraphEdgeKind;
+  /** An objective using a signal another objective defines: cover across it is partial. */
+  reuse?: boolean;
 }
 
 export interface CorpusNode {
@@ -94,111 +96,85 @@ function indexEdges(edges: CorpusEdge[]) {
   return { outgoing, incoming };
 }
 
-export function buildCorpusGraph(bundle: ExplorerBundle): CorpusGraph {
-  const ctx = createGraphContext(bundle);
-  const summaryById = new Map(bundle.summaries.map((s) => [s.uuid, s]));
+export function buildCorpusGraph(
+  bundle: ExplorerBundle,
+  ctx: GraphContext = createGraphContext(bundle),
+): CorpusGraph {
   const nodes = new Map<string, CorpusNode>();
-  const edges: CorpusEdge[] = [];
-  const edgeByPair = new Map<string, number>();
-
-  function ensureNode(id: string) {
-    if (nodes.has(id)) return;
-    const summary = summaryById.get(id);
-    const type = (summary?.type ??
-      getType(ctx, id, true) ??
-      "threat") as ObjectType;
-    nodes.set(id, {
-      id,
-      label: summary?.name ?? id.slice(0, 8),
-      type,
-      size: NODE_SIZE[type],
-    });
+  for (const { uuid, name, type } of bundle.summaries) {
+    nodes.set(uuid, { id: uuid, label: name, type, size: NODE_SIZE[type] });
   }
 
+  const edges = new Map<string, CorpusEdge>();
+  /** One edge per ordered pair: a second relation joins the first one's label. */
   function addEdge(
     source: string,
     target: string,
     label: string,
     kind: GraphEdgeKind,
+    reuse = false,
   ) {
-    if (source === target) return;
-    ensureNode(source);
-    ensureNode(target);
-
-    const pairKey = `${source}|${target}`;
-    const existingIndex = edgeByPair.get(pairKey);
-    if (existingIndex !== undefined) {
-      const existing = edges[existingIndex]!;
-      const labels = new Set(
-        existing.label.split(", ").filter((part) => part.length > 0),
-      );
-      labels.add(label);
-      existing.label = [...labels].join(", ");
-      if (kind === "detection" && existing.kind === "chaining") {
-        existing.kind = "detection";
-      }
-      return;
+    // A reference to an object the corpus does not have is not an object.
+    if (source === target || !nodes.has(source) || !nodes.has(target)) return;
+    const id = `${source}|${target}`;
+    const existing = edges.get(id);
+    if (!existing) {
+      edges.set(id, {
+        id,
+        source,
+        target,
+        label,
+        kind,
+        ...(reuse ? { reuse } : {}),
+      });
+    } else if (!existing.label.split(", ").includes(label)) {
+      existing.label = `${existing.label}, ${label}`;
     }
-
-    edgeByPair.set(pairKey, edges.length);
-    edges.push({ id: pairKey, source, target, label, kind });
   }
 
-  for (const summary of bundle.summaries) {
-    ensureNode(summary.uuid);
-    const type = summary.type;
-
+  // Detection edges first, so a chaining link that runs parallel to one joins it.
+  for (const { uuid, type } of bundle.summaries) {
     if (type === "objective") {
-      for (const parent of parents(ctx, summary.uuid)) {
-        addEdge(parent, summary.uuid, "objective", "detection");
+      for (const threat of parents(ctx, uuid)) {
+        addEdge(threat, uuid, "objective", "detection");
       }
-      for (const child of childs(ctx, summary.uuid)) {
-        if (getType(ctx, child, true) === "signal") {
-          addEdge(summary.uuid, child, "signal", "detection");
-        }
+      for (const { id, reused } of effectiveSignals(ctx, uuid)) {
+        addEdge(uuid, id, reused ? "reuses" : "signal", "detection", reused);
       }
-    }
-
-    if (type === "signal") {
-      for (const parent of parents(ctx, summary.uuid)) {
-        addEdge(parent, summary.uuid, "signal", "detection");
+    } else if (type === "signal") {
+      for (const parent of parents(ctx, uuid)) {
+        addEdge(parent, uuid, "signal", "detection");
       }
-    }
-
-    if (type === "rule") {
-      for (const { sourceId, label } of ruleDetectionSources(
-        ctx,
-        summary.uuid,
-      )) {
-        addEdge(sourceId, summary.uuid, label, "detection");
-      }
-    }
-
-    if (type === "threat") {
-      for (const child of childs(ctx, summary.uuid)) {
-        if (getType(ctx, child, true) === "objective") {
-          addEdge(summary.uuid, child, "objective", "detection");
-        }
+    } else if (type === "rule") {
+      for (const model of parents(ctx, uuid)) {
+        const signal =
+          getType(ctx, model) === "signal"
+            ? model
+            : mentionedSignal(ctx, uuid, model);
+        addEdge(
+          signal ?? model,
+          uuid,
+          signal ? "rule" : "detects",
+          "detection",
+        );
       }
     }
   }
 
-  for (const root of Object.keys(bundle.chaining)) {
-    const chain = chainResolver(ctx, root);
-    for (const [source, relations] of Object.entries(chain)) {
-      for (const [relation, targets] of Object.entries(relations)) {
-        for (const target of targets) {
-          addEdge(source, target, shortenRelation(relation), "chaining");
-        }
+  for (const [source, relations] of Object.entries(bundle.chaining)) {
+    for (const [relation, targets] of Object.entries(relations)) {
+      for (const target of targets) {
+        addEdge(source, target, shortenRelation(relation), "chaining");
       }
     }
   }
 
+  const list = [...edges.values()];
   return {
     nodes: [...nodes.values()],
-    edges,
+    edges: list,
     nodeById: nodes,
-    ...indexEdges(edges),
+    ...indexEdges(list),
   };
 }
 
@@ -210,7 +186,11 @@ export function inEdges(corpus: CorpusGraph, id: string): CorpusEdge[] {
   return corpus.incoming.get(id) ?? EMPTY;
 }
 
-/** Walk detection edges from each start, against (`up`) or along (`down`) their direction. */
+/**
+ * Walk detection edges from each start, against (`up`) or along (`down`) their direction. A
+ * reuse edge is reached but not crossed: a rule on a signal does not detect the threats of
+ * every objective that borrows it (see `ruleCoverage` for that partial cover).
+ */
 function walkDetection(
   corpus: CorpusGraph,
   starts: Iterable<string>,
@@ -218,6 +198,7 @@ function walkDetection(
   visit: (edge: CorpusEdge, next: string) => void,
 ): Set<string> {
   const seen = new Set<string>(starts);
+  const borders = new Set<string>();
   const queue = [...seen];
   while (queue.length > 0) {
     const id = queue.pop()!;
@@ -228,10 +209,15 @@ function walkDetection(
       const next = direction === "up" ? edge.source : edge.target;
       visit(edge, next);
       if (seen.has(next)) continue;
+      if (edge.reuse) {
+        borders.add(next);
+        continue;
+      }
       seen.add(next);
       queue.push(next);
     }
   }
+  for (const id of borders) seen.add(id);
   return seen;
 }
 
@@ -295,7 +281,7 @@ export function getDetectionChain(
 }
 
 /** Threat-to-threat chaining edges directly adjacent to a node (one hop). */
-export function getThreatChaining(
+function getThreatChaining(
   corpus: CorpusGraph,
   nodeId: string,
 ): CausalChainHighlight {

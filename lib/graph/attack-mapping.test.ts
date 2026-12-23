@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ATTACK_MATRIX_KINDS,
+  attackCoverage,
   buildAttackMatrixModel,
-  coverageCountsForTechnique,
   detectAttackVersionLabel,
-  isTechniqueCovered,
   parseAttackMatrix,
   resolveObjectTechniques,
-  techniquesForTactic,
 } from "@/lib/graph/attack-mapping";
 import { createGraphContext } from "@/lib/opentide/graph";
 import type { ModelsIndex, ObjectBody } from "@/lib/opentide/types";
@@ -125,7 +123,7 @@ function makeFixture() {
     },
   };
 
-  const ctx = createGraphContext({ models, flatIndex, chaining: {} });
+  const ctx = createGraphContext({ models, flatIndex });
   const visibleIds = new Set(summaries.map((s) => s.uuid));
 
   return { ctx, summaries, visibleIds, vocabIndex };
@@ -182,6 +180,11 @@ describe("parseAttackMatrix", () => {
   });
 });
 
+const techniquesForTactic = (
+  model: ReturnType<typeof buildAttackMatrixModel>,
+  tactic: string,
+) => model.techniques.filter((technique) => technique.tactic === tactic);
+
 describe("buildAttackMatrixModel", () => {
   it("groups techniques by tactic stages and maps all object roles", () => {
     const { ctx, summaries, visibleIds, vocabIndex } = makeFixture();
@@ -207,13 +210,7 @@ describe("buildAttackMatrixModel", () => {
       "signal",
       "threat",
     ]);
-    expect(coverageCountsForTechnique(supplyChain!)).toEqual({
-      threat: 1,
-      objective: 1,
-      signal: 1,
-      rule: 1,
-    });
-    expect(isTechniqueCovered(supplyChain!)).toBe(true);
+    expect(supplyChain?.detections).toBe(3);
 
     const initialAccess = techniquesForTactic(model, "initial-access");
     expect(initialAccess.map((t) => t.techniqueId)).toEqual(["T1195.001"]);
@@ -230,7 +227,7 @@ describe("buildAttackMatrixModel", () => {
 
     const uncovered = model.techniqueById.get("T1548");
     expect(uncovered?.objects).toHaveLength(0);
-    expect(isTechniqueCovered(uncovered!)).toBe(false);
+    expect(uncovered?.detections).toBe(0);
   });
 
   it("separates Enterprise, ICS, and Mobile matrices", () => {
@@ -383,4 +380,94 @@ describe("detectAttackVersionLabel", () => {
     const { vocabIndex } = makeFixture();
     expect(detectAttackVersionLabel(vocabIndex)).toBe("v16");
   });
+
+  it("compares versions by number, and claims none when no link names one", () => {
+    const link = (version: string) => ({
+      name: version,
+      link: `https://attack.mitre.org/versions/${version}/techniques/T1`,
+    });
+    expect(
+      detectAttackVersionLabel({
+        "att&ck": { a: link("v9"), b: link("v16.1"), c: link("v16") },
+      }),
+    ).toBe("v16.1");
+    expect(detectAttackVersionLabel({ "att&ck": {} })).toBeNull();
+  });
+});
+
+describe("attackCoverage", () => {
+  const THREAT_TECHNIQUES = ["T1059.007", "t1548", "T0800"];
+
+  /** A threat names three techniques, in two matrices; its objective detects one. */
+  function gapFixture() {
+    const { ctx, summaries, visibleIds, vocabIndex } = makeFixture();
+    const withGaps = summaries.map((summary) =>
+      summary.type === "threat"
+        ? { ...summary, techniques: ["T1195.001", ...THREAT_TECHNIQUES] }
+        : { ...summary, techniques: ["T1195.001"] },
+    );
+    ctx.flatIndex[OBJECTIVE_ID] = {
+      ...ctx.flatIndex[OBJECTIVE_ID],
+      objective: { threats: [THREAT_ID], mitre_attack: ["T1195.001"] },
+    };
+    return { ctx, summaries: withGaps, visibleIds, vocabIndex };
+  }
+
+  it("counts each matrix on its own, the fullest first", () => {
+    const { ctx, summaries, vocabIndex } = gapFixture();
+    expect(attackCoverage(ctx, summaries, vocabIndex)).toEqual([
+      { matrix: "Enterprise", inLibrary: 3, detected: 1 },
+      { matrix: "ICS", inLibrary: 1, detected: 0 },
+    ]);
+  });
+
+  it("says what the matrix view says", () => {
+    const { ctx, summaries, visibleIds, vocabIndex } = gapFixture();
+    for (const row of attackCoverage(ctx, summaries, vocabIndex)) {
+      const { techniqueById } = buildAttackMatrixModel(
+        ctx,
+        summaries,
+        visibleIds,
+        vocabIndex,
+        row.matrix,
+      );
+      const cells = [...techniqueById.values()];
+      expect(cells.filter((c) => c.objects.length)).toHaveLength(row.inLibrary);
+      expect(cells.filter((c) => c.detections)).toHaveLength(row.detected);
+    }
+  });
+
+  it("does not roll a sub-technique up into its parent", () => {
+    const { ctx, summaries, visibleIds, vocabIndex } = gapFixture();
+    vocabIndex["att&ck"]!["T1195"] = { name: "Supply Chain Compromise" };
+    const { techniqueById } = buildAttackMatrixModel(
+      ctx,
+      summaries,
+      visibleIds,
+      vocabIndex,
+    );
+    expect(techniqueById.get("T1195.001")?.detections).toBe(3);
+    expect(techniqueById.get("T1195")?.detections).toBe(0);
+  });
+});
+
+it("orders the tactics ATT&CK 19 made of Defense Evasion", () => {
+  const { ctx } = makeFixture();
+  const technique = (id: string, stage: string) => ({
+    [id]: { name: id, stages: [stage] },
+  });
+  const { tactics } = buildAttackMatrixModel(ctx, [], new Set(), {
+    "att&ck": {
+      ...technique("T1", "Impact"),
+      ...technique("T2", "Defense Impairment"),
+      ...technique("T3", "Stealth"),
+      ...technique("T4", "Privilege Escalation"),
+    },
+  });
+  expect(tactics).toEqual([
+    "privilege-escalation",
+    "stealth",
+    "defense-impairment",
+    "impact",
+  ]);
 });
