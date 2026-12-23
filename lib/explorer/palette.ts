@@ -1,18 +1,33 @@
 import type { Catalog } from "@/lib/explorer/catalog";
-import { openObject, searchView, type Route } from "@/lib/explorer/route";
+import { detectionOf, type Detection } from "@/lib/explorer/detection";
+import {
+  LIBRARY,
+  openObject,
+  searchView,
+  viewNamed,
+  type LibraryView,
+  type Route,
+} from "@/lib/explorer/route";
 import { resolveObjectTechniques } from "@/lib/graph/attack-mapping";
 import { formatVocabDisplayName } from "@/lib/opentide/vocab";
 import { TYPE_LABELS } from "@/lib/opentide/type-names";
+import type { BundleObjectSummary } from "@/lib/opentide/types";
 import { searchCatalog } from "@/lib/search/engine";
 import { parseFilterTokens } from "@/lib/search/filters";
 import { foldText } from "@/lib/search/text";
+import { getTokenSuggestions } from "@/lib/search/token-autocomplete";
+
+/** What an entry does that is not a change of the window. */
+export type PaletteCommand = "copy-link" | "shortcuts";
 
 export interface PaletteEntry {
   key: string;
   label: string;
   note: string;
-  /** What opening it changes in the window. */
-  to: Partial<Route>;
+  /** What stands before it: an object's mark, or the kind of thing it leads to. */
+  lead: { mark: Detection } | "go" | "filter" | "search";
+  /** What opening it changes in the window, or what it does. */
+  to: Partial<Route> | PaletteCommand;
 }
 
 export interface PaletteSection {
@@ -22,6 +37,7 @@ export interface PaletteSection {
 
 const OBJECT_LIMIT = 8;
 const TECHNIQUE_LIMIT = 4;
+const FILTER_LIMIT = 4;
 
 interface Technique {
   id: string;
@@ -60,28 +76,106 @@ export function countOf(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 }
 
-/** What the palette offers for a text: objects, techniques, then a search of everything. */
+/** Where to work next: the threats nothing detects, the most critical on top. */
+export const UNDETECTED: LibraryView = {
+  ...LIBRARY,
+  query: "detection:none",
+  group: "none",
+  sort: { key: "criticality", descending: true },
+};
+
+function objectEntry(
+  catalog: Catalog,
+  { uuid, name, type }: Pick<BundleObjectSummary, "uuid" | "name" | "type">,
+): PaletteEntry {
+  return {
+    key: uuid,
+    label: name,
+    note: TYPE_LABELS[type],
+    lead: { mark: detectionOf(catalog.graph, uuid) },
+    to: { open: openObject(type, uuid) },
+  };
+}
+
+/** The views, and what else is done from anywhere. */
+function commands(catalog: Catalog): PaletteEntry[] {
+  const go = (
+    key: string,
+    label: string,
+    to: PaletteEntry["to"],
+    note = "",
+  ): PaletteEntry => ({ key, label, note, lead: "go", to });
+  const undetected = catalog.byType.threat.filter(
+    ({ uuid }) => detectionOf(catalog.graph, uuid) === "none",
+  ).length;
+  return [
+    go("library", "Library", { view: LIBRARY, open: null }),
+    ...(undetected
+      ? [
+          go(
+            "undetected",
+            "Threats nothing detects, most critical first",
+            { view: UNDETECTED, open: null },
+            countOf(undetected, "threat"),
+          ),
+        ]
+      : []),
+    go("map", "Library as a map", { view: { ...LIBRARY, layout: "map" } }),
+    go("coverage", "Coverage", { view: viewNamed("coverage"), open: null }),
+    ...(catalog.visibility
+      ? [
+          go("telemetry", "Telemetry", {
+            view: viewNamed("telemetry"),
+            open: null,
+          }),
+        ]
+      : []),
+    go("checks", "Checks", { view: viewNamed("checks"), open: null }),
+    go("copy-link", "Copy a link to this window", "copy-link"),
+    go("shortcuts", "Keyboard shortcuts", "shortcuts"),
+  ];
+}
+
+/** Filters a text could stand for: an actor by any of its names, a step, a surface. */
+function filters(catalog: Catalog, text: string): PaletteEntry[] {
+  return getTokenSuggestions(text, text.length, catalog.tokens)
+    .suggestions.filter(({ kind }) => kind === "clause")
+    .slice(0, FILTER_LIMIT)
+    .map(({ insert }) => ({
+      key: insert,
+      label: insert,
+      note: countOf(
+        searchCatalog(catalog.search, parseFilterTokens(insert), {
+          limit: Number.POSITIVE_INFINITY,
+        }).length,
+        "object",
+      ),
+      lead: "filter",
+      to: { view: searchView(insert), open: null },
+    }));
+}
+
+/**
+ * What the palette offers for a text: objects, techniques and filters by name, the commands
+ * that say it, then a search of everything. Without one, what was open lately and the commands.
+ */
 export function paletteSections(
   catalog: Catalog,
   input: string,
+  recent: readonly string[] = [],
 ): PaletteSection[] {
   const text = input.trim();
   if (!text) {
-    const { rule, objective, threat } = catalog.byType;
-    const first = [...rule, ...objective, ...threat].slice(0, OBJECT_LIMIT);
-    return first.length
-      ? [
-          {
-            title: rule.length ? "Rules and objectives" : "In this library",
-            entries: first.map((summary) => ({
-              key: summary.uuid,
-              label: summary.name,
-              note: TYPE_LABELS[summary.type],
-              to: { open: openObject(summary.type, summary.uuid) },
-            })),
-          },
-        ]
-      : [];
+    return [
+      {
+        title: "Recently open",
+        entries: recent.flatMap((id) => {
+          const summary = catalog.summaries.get(id);
+          return summary ? objectEntry(catalog, summary) : [];
+        }),
+      },
+      { title: "Go to", entries: commands(catalog) },
+    ].filter(({ entries }) => entries.length);
   }
 
   const matches = searchCatalog(catalog.search, parseFilterTokens(text), {
@@ -95,13 +189,10 @@ export function paletteSections(
 
   const sections: PaletteSection[] = [
     {
-      title: "Open",
-      entries: matches.slice(0, OBJECT_LIMIT).map((doc) => ({
-        key: doc.uuid,
-        label: doc.name,
-        note: TYPE_LABELS[doc.type],
-        to: { open: openObject(doc.type, doc.uuid) },
-      })),
+      title: "Objects",
+      entries: matches
+        .slice(0, OBJECT_LIMIT)
+        .map((doc) => objectEntry(catalog, doc)),
     },
     {
       title: "Techniques",
@@ -109,17 +200,26 @@ export function paletteSections(
         key: id,
         label: name ? `${id} ${name}` : id,
         note: countOf(objects, "object"),
+        lead: "go",
         to: { open: { kind: "technique", id } },
       })),
     },
+    { title: "Filter the library", entries: filters(catalog, text) },
     {
-      title: "In the library",
+      title: "Go to",
+      entries: commands(catalog).filter(({ label }) =>
+        foldText(label).includes(word),
+      ),
+    },
+    {
+      title: "Search",
       entries: matches.length
         ? [
             {
               key: "search",
-              label: `Show everything that matches “${text}”`,
+              label: `Everything that matches “${text}”`,
               note: countOf(matches.length, "object"),
+              lead: "search",
               to: { view: searchView(text), open: null },
             },
           ]

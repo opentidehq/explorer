@@ -5,6 +5,8 @@ import { useDeferredValue, useEffect, useRef, type CSSProperties } from "react";
 import { useCatalog, useExplorer } from "@/components/shell/explorer-state";
 import { Header, ViewLinks } from "@/components/shell/header";
 import { Missing } from "@/components/shell/missing";
+// Not loaded on demand: what is typed right after ⌘K would be lost.
+import { Palette } from "@/components/shell/palette";
 import { PageBoundary } from "@/components/shell/page-boundary";
 import { Shortcuts } from "@/components/shell/shortcuts";
 import { Splitter, usePaneShare } from "@/components/shell/splitter";
@@ -32,9 +34,6 @@ const TechniquePane = dynamic(() =>
 );
 const SourcePane = dynamic(() =>
   import("@/components/telemetry/source-pane").then((m) => m.SourcePane),
-);
-const Palette = dynamic(() =>
-  import("@/components/shell/palette").then((m) => m.Palette),
 );
 
 function ViewOf({ view }: { view: View }) {
