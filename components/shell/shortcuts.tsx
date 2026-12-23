@@ -22,6 +22,12 @@ export function Shortcuts() {
     ["Close what is open", ["Esc"]],
     ["Switch an object between its text and its file", ["F"]],
     ["Library as a list or as a map", ["M"]],
+    ["What is open, or what was searched, in the graph", ["G"]],
+    ["Attack paths through what is open", ["P"]],
+    ["Walk the graph along its links", ["←", "↑", "→", "↓"]],
+    ["Open and fold the links of an object in the graph", ["Space"]],
+    ["Zoom the graph, and see all of it", ["+", "−", "0"]],
+    ["The graph as a list", ["L"]],
     ...navItems(catalog).map(({ label }, i): [string, string[]] => [
       label,
       [String(i + 1)],

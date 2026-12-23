@@ -5,6 +5,8 @@ import {
   useExplorerStore,
 } from "@/components/shell/explorer-state";
 import { navItems } from "@/components/shell/nav";
+import { NARROW } from "@/components/shell/use-media";
+import { foundInGraph, inGraph } from "@/lib/explorer/route";
 
 function isTyping(target: EventTarget | null): boolean {
   return (
@@ -13,6 +15,9 @@ function isTyping(target: EventTarget | null): boolean {
       /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   );
 }
+
+/** The pane covers the view: what a key shows there would not be seen. */
+const isNarrow = () => window.matchMedia(NARROW).matches;
 
 /**
  * The list has the focus, or nothing but the page or a view as a whole. Arrows then walk the
@@ -94,6 +99,24 @@ export function useShortcuts() {
             view: { ...view, layout: view.layout === "map" ? "list" : "map" },
           });
           return true;
+        case "g":
+          if (open?.kind === "object") {
+            actions.navigate(inGraph("around", open.id, isNarrow()));
+          } else if (view.page === "library") {
+            actions.navigate({ view: foundInGraph(view), open: null });
+          } else return false;
+          return true;
+        case "p": {
+          const at =
+            open?.kind === "object"
+              ? open.id
+              : view.page === "graph"
+                ? view.at
+                : null;
+          if (at === null) return false;
+          actions.navigate(inGraph("paths", at, isNarrow()));
+          return true;
+        }
         default: {
           const item = navItems(catalog)[Number(key) - 1];
           if (!item || item.page === view.page) return false;

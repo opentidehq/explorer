@@ -1,7 +1,8 @@
 "use client";
 
+import { LinksGraph } from "@/components/graph/links-graph";
 import { ObjectRow, Prose, Shortened } from "@/components/object/parts";
-import { useCatalog } from "@/components/shell/explorer-state";
+import { useCatalog, useExplorer } from "@/components/shell/explorer-state";
 import { danglingReferences, type ChainStep } from "@/lib/explorer/links";
 
 const ROWS = 12;
@@ -28,8 +29,11 @@ export function ObjectLinks({
 }) {
   const catalog = useCatalog();
   const missing = danglingReferences(catalog, id);
+  // Beside the graph itself, the same in small says nothing more.
+  const inGraph = useExplorer(({ route: { view } }) => view.page === "graph");
   return (
     <div className="ob-links">
+      {inGraph ? null : <LinksGraph key={id} id={id} />}
       <ol className="ob-chain">
         {steps.map((step) => {
           const shared = sharedDescription(step);

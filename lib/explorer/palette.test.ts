@@ -37,6 +37,38 @@ describe("the palette", () => {
     ).not.toContain("undetected");
   });
 
+  it("shows what is open in the graph, or else asks for a threat", () => {
+    const go = (covers: boolean | null) =>
+      paletteSections(
+        catalog,
+        "",
+        [],
+        covers === null ? null : { id: AXIOS, covers },
+      )[0]!.entries.filter(
+        ({ to }) => typeof to === "object" && to.view?.page === "graph",
+      );
+    expect(go(null).map(({ label }) => label)).toEqual([
+      "Graph",
+      "Attack paths",
+    ]);
+    const [, around, paths] = go(false);
+    expect(around).toMatchObject({
+      label: "What is open, in the graph",
+      note: "Axios supply chain compromise",
+      to: { view: { mode: "around", at: AXIOS } },
+    });
+    expect(around!.to).not.toHaveProperty("open");
+    expect(paths!.to).toMatchObject({ view: { mode: "paths", at: AXIOS } });
+    expect(go(true)[1]!.to).toMatchObject({ open: null });
+  });
+
+  it("searches in the graph too", () => {
+    expect(section("Search", "axios").at(-1)).toMatchObject({
+      label: "“axios” in the graph",
+      to: { view: { page: "graph", query: "axios" }, open: null },
+    });
+  });
+
   it("finds an object by its name and opens it", () => {
     expect(section("Objects", "axios supply")[0]).toMatchObject({
       key: AXIOS,

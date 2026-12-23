@@ -19,6 +19,7 @@ import {
   useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { FilterIcon, NextIcon, SearchIcon } from "@/components/shell/icons";
+import { NARROW, useMedia } from "@/components/shell/use-media";
 import {
   paletteSections,
   type PaletteCommand,
@@ -83,6 +84,14 @@ function Option({
 export function Palette() {
   const catalog = useCatalog();
   const recent = useExplorer((s) => s.recent);
+  const opened = useExplorer(({ route: { open } }) =>
+    open?.kind === "object" ? open.id : null,
+  );
+  const covers = useMedia(NARROW);
+  const about = useMemo(
+    () => (opened === null ? null : { id: opened, covers }),
+    [opened, covers],
+  );
   const { navigate, setOverlay } = useExplorerActions();
   const copy = useCopy();
   const [input, setInput] = useState("");
@@ -92,8 +101,8 @@ export function Palette() {
   const id = useId();
 
   const sections = useMemo(
-    () => paletteSections(catalog, text, recent),
-    [catalog, text, recent],
+    () => paletteSections(catalog, text, recent, about),
+    [catalog, text, recent, about],
   );
   const entries = sections.flatMap((section) => section.entries);
   const at = Math.min(active, entries.length - 1);
@@ -156,7 +165,7 @@ export function Palette() {
               const fresh =
                 text === input
                   ? entries
-                  : paletteSections(catalog, input, recent).flatMap(
+                  : paletteSections(catalog, input, recent, about).flatMap(
                       (s) => s.entries,
                     );
               take(fresh[text === input ? at : 0]);

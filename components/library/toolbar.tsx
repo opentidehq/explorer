@@ -12,14 +12,18 @@ import {
   useCatalog,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
-import { ListIcon, MapIcon } from "@/components/shell/icons";
+import { GraphIcon, ListIcon, MapIcon } from "@/components/shell/icons";
 import { DETECTIONS, type Detection } from "@/lib/explorer/detection";
 import {
   DETECTION_HEADINGS,
   facetValues,
   type LibraryResult,
 } from "@/lib/explorer/library";
-import type { Layout, LibraryView } from "@/lib/explorer/route";
+import {
+  foundInGraph,
+  type Layout,
+  type LibraryView,
+} from "@/lib/explorer/route";
 import { TYPE_PLURALS } from "@/lib/opentide/type-names";
 import { OBJECT_TYPES } from "@/lib/opentide/types";
 import { clausesOf, toggleClause } from "@/lib/search/filters";
@@ -147,13 +151,23 @@ export function LibraryToolbar({
         ))}
         <span className="spacer" />
         {view.query.trim() ? (
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => navigate({ view: { ...view, query: "" } })}
-          >
-            Clear
-          </button>
+          <>
+            <RouteLink
+              className="btn ghost"
+              view={foundInGraph(view)}
+              title="Show what is found in the graph (G)"
+            >
+              <GraphIcon />
+              <span className="lib-says">In the graph</span>
+            </RouteLink>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => navigate({ view: { ...view, query: "" } })}
+            >
+              Clear
+            </button>
+          </>
         ) : null}
       </div>
     </div>

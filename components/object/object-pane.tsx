@@ -27,17 +27,20 @@ import {
 } from "@/components/shell/explorer-state";
 import {
   CloseIcon,
+  GraphIcon,
   LinkIcon,
   NextIcon,
   OutIcon,
   PreviousIcon,
 } from "@/components/shell/icons";
+import { NARROW, useMedia } from "@/components/shell/use-media";
 import { detectionOf } from "@/lib/explorer/detection";
 import { sourceUrl, valueQuery } from "@/lib/explorer/fields";
 import { chainSteps, linkedCount } from "@/lib/explorer/links";
 import { huntSearches, platformQueries } from "@/lib/explorer/queries";
 import {
   hrefFor,
+  inGraph,
   LIBRARY,
   openObject,
   type ObjectTab,
@@ -112,8 +115,17 @@ function Tools({ summary, open }: ObjectProps & { open: OpenObject }) {
   // The object's own address, without the search that led its sender to it.
   const link = () =>
     new URL(hrefFor({ view: LIBRARY, open }), window.location.href).href;
+  const narrow = useMedia(NARROW);
   return (
     <>
+      <RouteLink
+        {...inGraph("around", summary.uuid, narrow)}
+        className="btn ghost ob-tool"
+        title="Show in the graph (G)"
+      >
+        <GraphIcon />
+        <span>Graph</span>
+      </RouteLink>
       <button
         type="button"
         className="btn ghost ob-tool"

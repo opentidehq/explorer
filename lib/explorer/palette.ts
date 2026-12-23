@@ -1,6 +1,8 @@
 import type { Catalog } from "@/lib/explorer/catalog";
 import { detectionOf, type Detection } from "@/lib/explorer/detection";
 import {
+  graphView,
+  inGraph,
   LIBRARY,
   openObject,
   searchView,
@@ -97,8 +99,15 @@ function objectEntry(
   };
 }
 
+/** The object that is open now, and whether its pane covers the view. */
+export interface Opened {
+  id: string;
+  covers: boolean;
+}
+
 /** The views, and what else is done from anywhere. */
-function commands(catalog: Catalog): PaletteEntry[] {
+function commands(catalog: Catalog, about: Opened | null): PaletteEntry[] {
+  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   const go = (
     key: string,
     label: string,
@@ -121,7 +130,25 @@ function commands(catalog: Catalog): PaletteEntry[] {
         ]
       : []),
     go("map", "Library as a map", { view: { ...LIBRARY, layout: "map" } }),
-    go("graph", "Graph", { view: viewNamed("graph") }),
+    go("graph", "Graph", { view: viewNamed("graph"), open: null }),
+    ...(about
+      ? [
+          go(
+            "in-graph",
+            "What is open, in the graph",
+            inGraph("around", about.id, about.covers),
+            nameOf(about.id),
+          ),
+          go(
+            "paths-through",
+            "Attack paths through what is open",
+            inGraph("paths", about.id, about.covers),
+            nameOf(about.id),
+          ),
+        ]
+      : [
+          go("paths", "Attack paths", { view: graphView("paths"), open: null }),
+        ]),
     go("attack", "ATT&CK", { view: viewNamed("attack"), open: null }),
     go("coverage", "Coverage", { view: viewNamed("coverage"), open: null }),
     ...(catalog.visibility
@@ -165,6 +192,7 @@ export function paletteSections(
   catalog: Catalog,
   input: string,
   recent: readonly string[] = [],
+  about: Opened | null = null,
 ): PaletteSection[] {
   const text = input.trim();
   if (!text) {
@@ -176,7 +204,7 @@ export function paletteSections(
           return summary ? objectEntry(catalog, summary) : [];
         }),
       },
-      { title: "Go to", entries: commands(catalog) },
+      { title: "Go to", entries: commands(catalog, about) },
     ].filter(({ entries }) => entries.length);
   }
 
@@ -209,7 +237,7 @@ export function paletteSections(
     { title: "Filter the library", entries: filters(catalog, text) },
     {
       title: "Go to",
-      entries: commands(catalog).filter(({ label }) =>
+      entries: commands(catalog, about).filter(({ label }) =>
         foldText(label).includes(word),
       ),
     },
@@ -223,6 +251,13 @@ export function paletteSections(
               note: countOf(matches.length, "object"),
               lead: "search",
               to: { view: searchView(text), open: null },
+            },
+            {
+              key: "search-graph",
+              label: `“${text}” in the graph`,
+              note: "",
+              lead: "search",
+              to: { view: graphView("overview", { query: text }), open: null },
             },
           ]
         : [],
