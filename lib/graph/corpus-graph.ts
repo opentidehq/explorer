@@ -45,7 +45,7 @@ export interface CorpusGraph {
   incoming: Map<string, CorpusEdge[]>;
 }
 
-export const NODE_SIZE: Record<ObjectType, number> = {
+const NODE_SIZE: Record<ObjectType, number> = {
   threat: 7,
   objective: 11,
   signal: 7.5,

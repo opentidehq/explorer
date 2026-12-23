@@ -20,7 +20,7 @@ export interface SearchFieldDef {
   aliases?: readonly string[];
 }
 
-export const SEARCH_FIELDS: SearchFieldDef[] = [
+const SEARCH_FIELDS: SearchFieldDef[] = [
   {
     key: "type",
     label: "type",

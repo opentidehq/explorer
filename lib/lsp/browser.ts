@@ -24,7 +24,7 @@ let failedStarts = 0;
 const MAX_FAILED_STARTS = 3;
 
 /** The workspace the server indexes: every object the bundle summarises, by its metadata. */
-export function workspaceObjects(
+function workspaceObjects(
   summaries: Iterable<BundleObjectSummary>,
 ): WorkspaceObject[] {
   const objects: WorkspaceObject[] = [];

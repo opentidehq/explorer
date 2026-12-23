@@ -108,7 +108,7 @@ export function formatActorFallbackLabel(value: string): string {
 }
 
 /** Unwrap `{ name }` / `{ id }` refs before stringifying (ThreatActor objects). */
-export function pillItemToString(item: unknown): string {
+function pillItemToString(item: unknown): string {
   if (typeof item === "string") return item.trim();
   if (typeof item === "number" || typeof item === "boolean") {
     return String(item);

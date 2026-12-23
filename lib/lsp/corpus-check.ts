@@ -59,7 +59,7 @@ export function fieldPath(diagnostic: Diagnostic): string | null {
     .join("");
 }
 
-export function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
+function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
   return {
     code: String(diagnostic.code ?? "unknown"),
     severity: severityOf(diagnostic),

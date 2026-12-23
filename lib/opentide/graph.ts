@@ -72,7 +72,7 @@ export function idResolver(ids: Iterable<string>): IdResolver {
 }
 
 /** The section of a body named after its type; a signal's and a rule's fields are at its root. */
-export function typeSection(
+function typeSection(
   type: ObjectType,
   body: ObjectBody | undefined,
 ): ObjectBody | undefined {
