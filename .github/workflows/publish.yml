@@ -6,6 +6,10 @@ name: Release
 # the GitHub Release. Prepare the version first:
 #   npm version X.Y.Z --no-git-tag-version, plus a CHANGELOG.md section, merged to main.
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 on:
   push:
     tags:
@@ -23,7 +27,10 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # The dependencies below run their own code; leave them no token to push with.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Tag
         id: tag
@@ -39,8 +46,18 @@ jobs:
               exit 1
             fi
             tag="v$(node -p 'require("./package.json").version')"
-            if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-              echo "::error::${tag} is already released; bump the version first"
+          fi
+          version="${tag#v}"
+          if [ -n "$(npm view "@opentide/explorer@${version}" version 2>/dev/null || true)" ]; then
+            echo "::error::${version} is already on npm; bump the version first"
+            exit 1
+          fi
+          # A run that made the release but failed to publish can be run again, from the
+          # commit it released.
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            released="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${tag}" --jq .sha)"
+            if [ "${released}" != "${GITHUB_SHA}" ]; then
+              echo "::error::${tag} was released from ${released}; rerun that commit's workflow, or bump the version"
               exit 1
             fi
           fi
@@ -56,6 +73,7 @@ jobs:
           repository: opentidehq/specifications
           path: specifications
           ref: main
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -74,15 +92,13 @@ jobs:
           OPENTIDE_USE_FIXTURE: "1"
           SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
 
-      # The package ships the pinned language server (public/lsp); never publish without it.
-      - name: Vendor the language server
-        run: node scripts/fetch-lsp.mjs
-        env:
-          OPENTIDE_LSP_REQUIRED: "1"
-
-      # The tarball, installed with npm and pnpm into empty projects, builds a corpus.
+      # `npm pack` writes the vocabulary and vendors the pinned language server, and fails
+      # without either. The tarball, installed with npm and pnpm into empty projects, must
+      # build a corpus whose techniques have names; that same tarball is what is published.
       - name: Package works when installed
-        run: node scripts/check-package.mjs
+        run: node scripts/check-package.mjs --keep "${RUNNER_TEMP}/package"
+        env:
+          SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
 
       # npm is permanent, so the GitHub Release comes first: from "Run workflow"
       # it also creates the tag, and if that is refused nothing is published.
@@ -92,6 +108,10 @@ jobs:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "${TAG} already has its release."
+            exit 0
+          fi
           node scripts/release.mjs notes "${TAG}" > notes.md
           prerelease=""
           case "${TAG}" in *-*) prerelease="--prerelease" ;; esac
@@ -115,4 +135,4 @@ jobs:
           # A prerelease (v1.0.0-rc.1) goes to the `next` dist-tag, never `latest`.
           dist_tag=latest
           case "${TAG}" in *-*) dist_tag=next ;; esac
-          npm publish --provenance --access public --ignore-scripts --tag "${dist_tag}"
+          npm publish "${RUNNER_TEMP}"/package/*.tgz --provenance --access public --ignore-scripts --tag "${dist_tag}"
