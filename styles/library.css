@@ -1,1 +1,218 @@
-/* The library page. */
+/* The library: a toolbar over a list of objects or their map. */
+.lib .toolbar {
+  position: static;
+}
+.lib-filters {
+  gap: 2px;
+}
+.lib-detection {
+  display: flex;
+  gap: 2px;
+  margin-left: -10px;
+}
+.lib-detection + .lib-one,
+.lib-detection + .lib-one + .lib-filter {
+  margin-left: 8px;
+}
+/* Each filter has its button where there is room, one button for all where there is not. */
+.lib-one {
+  display: none;
+}
+.lib-filter {
+  flex: 0 1 auto;
+  display: inline-flex;
+}
+.lib-filter[data-on] {
+  border-radius: var(--s);
+  background: var(--wash);
+}
+.lib-filter[data-on] .btn {
+  padding-right: 2px;
+}
+.lib-filter b {
+  max-width: 12em;
+  font-weight: 620;
+}
+.lib-drop {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  border-radius: var(--s);
+}
+.lib-drop:hover,
+.lib-filter[data-on] .btn:hover {
+  background: var(--line);
+}
+@container view (max-width: 1060px) {
+  .lib-detection .lib-says {
+    display: none;
+  }
+}
+@container view (max-width: 860px) {
+  .lib-one {
+    display: inline;
+  }
+  .lib-filter:not([data-on]) {
+    display: none;
+  }
+}
+@container view (max-width: 620px) {
+  .lib .seg .lib-says {
+    display: none;
+  }
+}
+
+/* Its menus */
+.lib-menu {
+  width: 360px;
+  padding: 0;
+}
+.lib-menu > .menu-item {
+  width: calc(100% - 8px);
+  margin: 4px;
+}
+.lib-menu > .menu-item + .menu-item {
+  margin-top: -4px;
+}
+.lib-back {
+  font-weight: 620;
+}
+.lib-typeahead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  height: 38px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.lib-typeahead:focus {
+  outline: 0;
+}
+.lib-values {
+  padding: 4px;
+  outline: 0;
+}
+.lib-value {
+  min-height: 28px;
+  padding-block: 2px;
+}
+.lib-value[data-op="!="] .cut {
+  text-decoration: line-through;
+}
+.lib-value[aria-selected="true"] {
+  font-weight: 620;
+}
+.lib-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+.lib-hint {
+  position: sticky;
+  bottom: 0;
+  padding: 5px 14px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.lib-display {
+  min-width: 230px;
+}
+
+/* The list */
+.lib-list {
+  outline: 0;
+}
+.lib-rows {
+  position: relative;
+}
+.lib-group {
+  position: absolute;
+  inset-inline: 0;
+}
+.lib-group .group h2,
+.lib-group .group button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+.lib-group .group h2 {
+  flex: 1;
+}
+.lib-group .group button {
+  flex: 1;
+}
+.lib-group .group svg {
+  width: 14px;
+  height: 14px;
+}
+.lib-group .tr {
+  position: absolute;
+  inset-inline: 0;
+}
+.tr[data-linked] .cover {
+  color: var(--mut);
+}
+/* After the name, as far as there is room, how the description begins. */
+.lib-snippet {
+  margin-left: 10px;
+  font-size: 13px;
+  color: #5a69b0;
+}
+.tr:has([aria-current="true"]) .lib-snippet {
+  color: var(--mut);
+}
+.tr[data-cursor] {
+  box-shadow: inset 3px 0 var(--blue);
+}
+.lib-pressing {
+  color: var(--ink);
+  font-weight: 620;
+}
+.lib-ids {
+  font: 12px var(--mono);
+}
+.lib-platforms {
+  display: flex;
+  gap: 12px;
+}
+.lib-platforms > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (max-width: 640px) {
+  .lib-menu {
+    padding: 0;
+  }
+  .lib-value {
+    min-height: 44px;
+  }
+  .lib-drop {
+    width: 40px;
+  }
+  .lib-hint {
+    display: none;
+  }
+  .lib-filters {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lib-filters > * {
+    flex-shrink: 0;
+  }
+  .lib-group .tr .lib-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font-size: 14.5px;
+    line-height: 1.3;
+  }
+  .lib-snippet {
+    display: none;
+  }
+}

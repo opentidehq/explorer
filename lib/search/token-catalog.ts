@@ -1,6 +1,8 @@
 import { platformLabel } from "@/lib/opentide/platforms";
 import { OBJECT_TYPES, type ExplorerBundle } from "@/lib/opentide/types";
-import { collectFilterOptions } from "@/lib/search/engine";
+import type { Detection } from "@/lib/explorer/detection";
+import { LEVELS } from "@/lib/explorer/levels";
+import { collectFilterOptions, type DocumentFacts } from "@/lib/search/engine";
 import {
   FIELD_ALIASES,
   searchField,
@@ -10,6 +12,7 @@ import {
   formatVocabDisplayName,
   lookupVocabTerm,
   type VocabIndex,
+  type VocabTerm,
 } from "@/lib/opentide/vocab";
 
 /** Searchable filter fields exposed as `field:value` tokens. */
@@ -20,42 +23,61 @@ export interface SearchFieldDef {
   aliases?: readonly string[];
 }
 
-const SEARCH_FIELDS: SearchFieldDef[] = [
+export const SEARCH_FIELDS: readonly SearchFieldDef[] = [
   {
-    key: "type",
-    label: "type",
-    description: "Object type (threat, objective, signal, rule)",
+    key: "detection",
+    label: "detection",
+    description: "How far detection gets: none, objective or rule",
+    aliases: FIELD_ALIASES.detection,
   },
   {
-    key: "platform",
-    label: "platform",
-    description: "Detection platform (sentinel, splunk, …)",
-  },
-  {
-    key: "status",
-    label: "status",
-    description: "Lifecycle status (DEVELOPMENT, STAGING, PRODUCTION, …)",
+    key: "stage",
+    label: "stage",
+    description: "Kill chain step",
+    aliases: FIELD_ALIASES.stage,
   },
   {
     key: "technique",
     label: "technique",
-    description: "MITRE ATT&CK technique ID",
+    description: "ATT&CK technique, its sub-techniques included",
     aliases: FIELD_ALIASES.technique,
   },
+  { key: "tactic", label: "tactic", description: "ATT&CK tactic" },
   {
     key: "actor",
     label: "actor",
-    description: "Threat actor name",
+    description: "Threat actor, by any of its names",
   },
   {
-    key: "uuid",
-    label: "uuid",
-    description: "Object UUID",
+    key: "surface",
+    label: "surface",
+    description: "What is attacked, and what lies under it",
   },
   {
-    key: "schema",
-    label: "schema",
-    description: "Schema identifier (threat::1.0, …)",
+    key: "platform",
+    label: "platform",
+    description: "Platform a rule runs on",
+  },
+  {
+    key: "criticality",
+    label: "criticality",
+    description: "Criticality, priority or severity",
+    aliases: FIELD_ALIASES.criticality,
+  },
+  {
+    key: "status",
+    label: "status",
+    description: "A rule's status",
+  },
+  {
+    key: "deploy",
+    label: "deploy",
+    description: "Rules running in staging or production",
+  },
+  {
+    key: "type",
+    label: "type",
+    description: "Threat, objective, signal or rule",
   },
   {
     key: "tlp",
@@ -63,33 +85,47 @@ const SEARCH_FIELDS: SearchFieldDef[] = [
     description: "Traffic Light Protocol label",
   },
   {
-    key: "reach",
-    label: "reach",
-    description: "How far matches reach (matches, neighbours, chains)",
-    aliases: FIELD_ALIASES.reach,
+    key: "schema",
+    label: "schema",
+    description: "Schema and its version",
   },
   {
-    key: "deploy",
-    label: "deploy",
-    description: "Deployment (staging, production)",
+    key: "uuid",
+    label: "uuid",
+    description: "One object, by its id",
   },
+  {
+    key: "reach",
+    label: "reach",
+    description: "What is shown beside the matches",
+    aliases: FIELD_ALIASES.reach,
+  },
+];
+
+const DETECTION_VALUES: ReadonlyArray<{
+  value: Detection;
+  description: string;
+}> = [
+  { value: "none", description: "No objective covers it" },
+  { value: "objective", description: "An objective covers it, no rule does" },
+  { value: "rule", description: "A rule detects it" },
 ];
 
 const RELATION_VALUES = [
   {
     value: "matches",
     label: "matches",
-    description: "Only what the search matches",
+    description: "What the search matches, and nothing else",
   },
   {
     value: "neighbours",
     label: "neighbours",
-    description: "Matches and the objects they link to directly",
+    description: "And the objects they link to",
   },
   {
     value: "chains",
     label: "chains",
-    description: "Matches with their whole detection chain",
+    description: "And their whole detection chains",
   },
 ] as const;
 
@@ -118,21 +154,59 @@ const COMMON_SCHEMAS = [
 export interface TokenValueHint {
   label: string;
   description?: string;
+  /** Other names a reader may know the value by. */
+  aliases?: readonly string[];
 }
 
 export interface TokenVocabulary {
   types: string[];
-  platforms: string[];
-  statuses: string[];
+  stages: string[];
   techniques: string[];
+  tactics: string[];
   actors: string[];
+  surfaces: string[];
+  platforms: string[];
+  /** The most pressing first. */
+  criticalities: string[];
+  statuses: string[];
   schemas: string[];
   tlps: string[];
   /** Labels and descriptions per field, by value. */
   valueHints: Partial<Record<SearchField, ReadonlyMap<string, TokenValueHint>>>;
 }
 
-export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
+/** Paths and every path above them: `OS::Windows` brings `OS`. */
+export function withParents(paths: readonly string[]): string[] {
+  return paths.flatMap((path) => {
+    const parts = path.split("::");
+    return parts.map((_, i) => parts.slice(0, i + 1).join("::"));
+  });
+}
+
+/** The distinct strings of many lists, in the order `rank` gives them, else alphabetical. */
+function distinct(
+  lists: Iterable<readonly string[]>,
+  order: readonly string[] = [],
+): string[] {
+  const place = (value: string) => {
+    const at = order.indexOf(value);
+    return at < 0 ? order.length : at;
+  };
+  return [...new Set([...lists].flat())].toSorted(
+    (a, b) => place(a) - place(b) || a.localeCompare(b),
+  );
+}
+
+/**
+ * The values the search box can offer.
+ * @param facts What the library knows of each object beyond its summary.
+ * @param steps The kill chain's steps, in its order.
+ */
+export function buildTokenVocabulary(
+  bundle: ExplorerBundle,
+  facts: readonly DocumentFacts[] = [],
+  steps: readonly string[] = [],
+): TokenVocabulary {
   const fromCorpus = collectFilterOptions(bundle);
   const schemas = new Set<string>(COMMON_SCHEMAS);
   const tlps = new Set<string>(COMMON_TLP);
@@ -148,13 +222,31 @@ export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
 
   return {
     types: [...new Set([...OBJECT_TYPES, ...fromCorpus.types])].toSorted(),
-    platforms: fromCorpus.platforms,
-    statuses: [...statuses].toSorted(),
+    stages: distinct(
+      facts.map((fact) => fact.stages),
+      steps,
+    ),
     techniques: fromCorpus.techniques,
-    actors: fromCorpus.actors,
+    tactics: distinct(facts.map((fact) => fact.tactics)),
+    actors: facts.length
+      ? distinct(facts.map((fact) => fact.actors))
+      : fromCorpus.actors,
+    surfaces: distinct(facts.map((fact) => withParents(fact.surfaces))),
+    platforms: fromCorpus.platforms,
+    criticalities: distinct(
+      facts.map(({ criticality }) => (criticality ? [criticality] : [])),
+      LEVELS,
+    ),
+    statuses: [...statuses].toSorted(),
     schemas: [...schemas].toSorted(),
     tlps: [...tlps].toSorted(),
     valueHints: {
+      detection: new Map(
+        DETECTION_VALUES.map(({ value, description }) => [
+          value,
+          { label: value, description },
+        ]),
+      ),
       platform: new Map(
         fromCorpus.platforms.map((id) => [id, { label: platformLabel(id) }]),
       ),
@@ -162,13 +254,11 @@ export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
   };
 }
 
-function hintFromTerm(term: {
-  name: string;
-  description?: string;
-}): TokenValueHint {
+function hintFromTerm(term: VocabTerm): TokenValueHint {
   return {
     label: formatVocabDisplayName(term.name),
     description: term.description?.trim() || undefined,
+    aliases: term.aliases,
   };
 }
 
@@ -197,7 +287,7 @@ export function enrichTokenVocabulary(
 export function valuesForField(
   field: string,
   vocab: TokenVocabulary,
-): Array<{ value: string; label?: string; description?: string }> {
+): Array<{ value: string } & Partial<TokenValueHint>> {
   const key = searchField(field);
   const values = (list: readonly string[]) =>
     list.map((value) => ({
@@ -208,14 +298,24 @@ export function valuesForField(
   switch (key) {
     case "type":
       return values(vocab.types);
-    case "platform":
-      return values(vocab.platforms);
-    case "status":
-      return values(vocab.statuses);
+    case "detection":
+      return values(DETECTION_VALUES.map(({ value }) => value));
+    case "stage":
+      return values(vocab.stages);
     case "technique":
       return values(vocab.techniques);
+    case "tactic":
+      return values(vocab.tactics);
     case "actor":
       return values(vocab.actors);
+    case "surface":
+      return values(vocab.surfaces);
+    case "platform":
+      return values(vocab.platforms);
+    case "criticality":
+      return values(vocab.criticalities);
+    case "status":
+      return values(vocab.statuses);
     case "schema":
       return values(vocab.schemas);
     case "tlp":
@@ -229,7 +329,7 @@ export function valuesForField(
   }
 }
 
-export function matchFields(partial: string): SearchFieldDef[] {
+export function matchFields(partial: string): readonly SearchFieldDef[] {
   const q = partial.toLowerCase();
   if (!q) return SEARCH_FIELDS;
   return SEARCH_FIELDS.filter(

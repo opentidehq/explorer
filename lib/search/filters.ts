@@ -1,3 +1,4 @@
+import { DETECTIONS, type Detection } from "@/lib/explorer/detection";
 import { platformId } from "@/lib/opentide/platforms";
 import { OBJECT_TYPES, type ObjectType } from "@/lib/opentide/types";
 import {
@@ -18,29 +19,30 @@ export type { ClauseOperator };
 
 export type DeployTarget = "staging" | "production";
 
-/** What `field!=value` clauses leave out: an object with any of these values is dropped. */
-export interface ExcludedValues {
+/** The values clauses name, a list per field. */
+interface ClauseValues {
   types: ObjectType[];
-  platforms: string[];
-  statuses: string[];
+  detections: Detection[];
+  stages: string[];
   techniques: string[];
+  tactics: string[];
   actors: string[];
+  surfaces: string[];
+  platforms: string[];
+  criticalities: string[];
+  statuses: string[];
   schemas: string[];
   tlps: string[];
   uuids: string[];
+}
+
+/** What `field!=value` clauses leave out: an object with any of these values is dropped. */
+export interface ExcludedValues extends ClauseValues {
   deploy: DeployTarget[];
 }
 
-export interface CatalogFilters {
+export interface CatalogFilters extends ClauseValues {
   query: string;
-  types: ObjectType[];
-  platforms: string[];
-  statuses: string[];
-  techniques: string[];
-  actors: string[];
-  schemas: string[];
-  tlps: string[];
-  uuids: string[];
   relationMode: RelationMode;
   stagingOnly: boolean;
   productionOnly: boolean;
@@ -56,34 +58,37 @@ export interface CatalogFilters {
 /** One run of clauses and words between explicit AND/OR. */
 export type ClauseSet = Omit<CatalogFilters, "relationMode" | "groups">;
 
-function emptyExclusions(): ExcludedValues {
+function noValues(): ClauseValues {
   return {
     types: [],
-    platforms: [],
-    statuses: [],
+    detections: [],
+    stages: [],
     techniques: [],
+    tactics: [],
     actors: [],
+    surfaces: [],
+    platforms: [],
+    criticalities: [],
+    statuses: [],
     schemas: [],
     tlps: [],
     uuids: [],
-    deploy: [],
+  };
+}
+
+function emptyClauseSet(): ClauseSet {
+  return {
+    ...noValues(),
+    query: "",
+    stagingOnly: false,
+    productionOnly: false,
+    exclude: { ...noValues(), deploy: [] },
   };
 }
 
 export const DEFAULT_FILTERS: CatalogFilters = {
-  query: "",
-  types: [],
-  platforms: [],
-  statuses: [],
-  techniques: [],
-  actors: [],
-  schemas: [],
-  tlps: [],
-  uuids: [],
-  relationMode: "include-neighbors",
-  stagingOnly: false,
-  productionOnly: false,
-  exclude: emptyExclusions(),
+  ...emptyClauseSet(),
+  relationMode: "match-only",
   groups: [],
 };
 
@@ -108,23 +113,6 @@ const REACH_VALUE: Record<RelationMode, string> = {
   "include-chain": "chains",
 };
 
-function emptyClauseSet(): ClauseSet {
-  return {
-    query: "",
-    types: [],
-    platforms: [],
-    statuses: [],
-    techniques: [],
-    actors: [],
-    schemas: [],
-    tlps: [],
-    uuids: [],
-    stagingOnly: false,
-    productionOnly: false,
-    exclude: emptyExclusions(),
-  };
-}
-
 /** The search settings a clause can change beside its clause set. */
 interface Settings {
   relationMode: RelationMode;
@@ -133,10 +121,15 @@ interface Settings {
 /** The list each value field's clauses go into, on either side. */
 const VALUE_LISTS = {
   type: "types",
-  platform: "platforms",
-  status: "statuses",
+  detection: "detections",
+  stage: "stages",
   technique: "techniques",
+  tactic: "tactics",
   actor: "actors",
+  surface: "surfaces",
+  platform: "platforms",
+  criticality: "criticalities",
+  status: "statuses",
   schema: "schemas",
   tlp: "tlps",
   uuid: "uuids",
@@ -145,6 +138,12 @@ const VALUE_LISTS = {
 type ValueField = keyof typeof VALUE_LISTS;
 
 const VALUE_FIELDS = Object.keys(VALUE_LISTS) as ValueField[];
+
+/** Fields with a few fixed values, written in any case: any other value stays text. */
+const FIXED_VALUES = new Map<SearchField, readonly string[]>([
+  ["type", OBJECT_TYPES],
+  ["detection", DETECTIONS],
+]);
 
 const UPPERCASE_FIELDS = new Set<SearchField>(["status", "technique", "tlp"]);
 
@@ -170,16 +169,11 @@ function applyClause(
     else acc.productionOnly = true;
     return true;
   }
-  if (field === "type" && !OBJECT_TYPES.includes(lower as ObjectType)) {
-    return false;
-  }
+  const fixed = FIXED_VALUES.get(field);
+  if (fixed && !fixed.includes(lower)) return false;
   const list: string[] = (op === ":" ? acc : acc.exclude)[VALUE_LISTS[field]];
   list.push(
-    field === "type"
-      ? lower
-      : UPPERCASE_FIELDS.has(field)
-        ? value.toUpperCase()
-        : value,
+    fixed ? lower : UPPERCASE_FIELDS.has(field) ? value.toUpperCase() : value,
   );
   return true;
 }
@@ -390,12 +384,33 @@ export function withReach(query: string, mode: RelationMode): string {
   return joinTokens(rest);
 }
 
-/** The search's `uuid:` values, in order. */
-export function uuidClauses(query: string): string[] {
+/** The search without the clauses of a field, whatever they include or leave out. */
+export function withoutField(query: string, name: string): string {
+  const field = searchField(name);
+  return joinTokens(
+    tokensOf(query).filter((token) => parseClause(token)?.field !== field),
+  );
+}
+
+/** What the search's clauses of a field say, in the order they are written. */
+export function clausesOf(
+  query: string,
+  name: string,
+): Array<{ value: string; op: ClauseOperator }> {
+  const field = searchField(name);
   return tokensOf(query).flatMap((token) => {
     const clause = parseClause(token);
-    return clause?.field === "uuid" && clause.op === ":" ? clause.value : [];
+    return clause && clause.field === field
+      ? { value: clause.value, op: clause.op }
+      : [];
   });
+}
+
+/** The search's `uuid:` values, in order. */
+export function uuidClauses(query: string): string[] {
+  return clausesOf(query, "uuid").flatMap(({ op, value }) =>
+    op === ":" ? value : [],
+  );
 }
 
 /**

@@ -13,7 +13,7 @@
  *   .table              rows under a head; the columns are `--cols` (grid-template-columns)
  *     .table-head       the names of the columns, sticky; a button in it sorts
  *     .group            a heading between rows, sticky under the head; its count in `.n`
- *     .tr               a row (--row high) of `.td`s; a link inside with `.cover` makes
+ *     .tr               a row (--row high) of `.td`s, the main one `.td.main`; a link inside with `.cover` makes
  *                       all of it click; `aria-current` (or a child with it) = open in the
  *                       pane, drawn white on blue
  *   .menu               a floating list under a button: use `<Popover>` (shell/popover.tsx),
@@ -208,9 +208,57 @@
   width: 16px;
   height: 16px;
 }
-.find > kbd,
-.find > .find-keys {
+.find > kbd {
+  flex: none;
   margin-left: auto;
+}
+.find input {
+  flex: 1;
+  align-self: stretch;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #001489;
+}
+.find input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+.find:focus-within {
+  outline: 2px solid var(--sun);
+  outline-offset: 0;
+}
+.find-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--s);
+  --acc: #001489;
+}
+.find-clear:hover {
+  background: var(--wash);
+}
+.find .find-menu {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  width: auto;
+  max-width: none;
+  max-height: calc(100dvh - 64px);
+}
+.find-menu code {
+  flex: none;
+  margin-right: -4px;
+  color: var(--mut);
+}
+.find-menu b {
+  flex: none;
+  max-width: 70%;
+  font-weight: 560;
+}
+.find-says {
+  color: var(--mut);
 }
 
 /* On a phone the views are a row of tabs under the thumb. ----------------------------------- */
@@ -254,12 +302,16 @@
   flex: 1;
 }
 .tabs {
+  flex: 0 1 auto;
   align-self: stretch;
   display: flex;
   margin-left: -10px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .tabs > * {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -280,7 +332,7 @@
 .tabs > [aria-selected="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 10px -1px;
+  inset: auto 10px 0;
   height: 3px;
   background: var(--sun);
 }
@@ -306,6 +358,10 @@
 }
 
 /* Rows ------------------------------------------------------------------------------------ */
+/* Names of columns stick to the top of what scrolls, not to the group of rows they are in. */
+[role="rowgroup"]:has(> .table-head) {
+  display: contents;
+}
 .table-head,
 .tr {
   display: grid;
@@ -352,19 +408,21 @@
 .tr {
   position: relative;
   height: var(--row);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hair);
 }
 .tr:hover {
   background: var(--wash);
 }
 .td {
+  font-size: 13px;
+  color: var(--mut);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tr > .td:not(:first-child) {
-  font-size: 13px;
-  color: var(--mut);
+.td.main {
+  font-size: 14px;
+  color: var(--ink);
 }
 .cover {
   color: inherit;
@@ -378,7 +436,7 @@
 .cover:focus-visible {
   outline: 0;
 }
-.cover:focus-visible::before {
+.cover:focus-visible:not([aria-current="true"])::before {
   outline: 2px solid var(--acc);
   outline-offset: -2px;
 }
@@ -387,6 +445,7 @@
   background: var(--blue);
   color: #fff;
   border-color: var(--blue);
+  --ink: #fff;
   --mut: #dfe6ff;
   --acc: var(--sun);
   --red: var(--redb);
@@ -433,8 +492,10 @@
 .menu-item > .n,
 .menu-item > .note,
 .menu-item > kbd {
+  flex: none;
   margin-left: auto;
   padding-left: 14px;
+  white-space: nowrap;
 }
 .menu-item > .note {
   color: var(--mut);
@@ -575,6 +636,20 @@ dialog::backdrop {
   --mut: #dfe6ff;
   --red: var(--redb);
 }
+.pal-lead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  color: var(--mut);
+}
+.pal-lead svg {
+  width: 15px;
+  height: 15px;
+}
+.pal-close {
+  display: none;
+}
 .pal-none {
   padding: 14px 10px;
   color: var(--mut);
@@ -709,9 +784,15 @@ dialog::backdrop {
     height: 36px;
     max-width: none;
   }
-  .find > kbd,
-  .find > .find-keys {
+  .find > kbd {
     display: none;
+  }
+  .find .find-menu {
+    position: fixed;
+    inset: calc(var(--bar) + 2px) 6px auto !important;
+    width: auto;
+    border-width: 1px;
+    border-radius: var(--k);
   }
   .tabbar {
     display: grid;
@@ -764,6 +845,17 @@ dialog::backdrop {
   }
   .pal-foot {
     display: none;
+  }
+  .pal {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+  .pal-close {
+    display: inline-flex;
+    margin-right: -10px;
   }
   .toast {
     bottom: 72px;

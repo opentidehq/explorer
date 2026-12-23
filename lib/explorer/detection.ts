@@ -19,6 +19,38 @@ import {
 export const DETECTIONS = ["none", "objective", "rule"] as const;
 export type Detection = (typeof DETECTIONS)[number];
 
+/** The rules that detect an object; for a rule, itself. Partial cover does not count. */
+export function detectingRules(
+  graph: GraphContext,
+  id: string,
+): readonly string[] {
+  switch (getType(graph, id)) {
+    case "threat":
+      return [
+        ...new Set(
+          childs(graph, id).flatMap(
+            (objective) => objectiveRules(graph, objective).direct,
+          ),
+        ),
+      ];
+    case "objective":
+      return objectiveRules(graph, id).direct;
+    case "signal": {
+      // A rule that names one signal of the objective covers that signal alone.
+      const objective = signalObjective(graph, id);
+      const rules = objective ? objectiveRules(graph, objective).direct : [];
+      return rules.filter((rule) => {
+        const scope = ruleCoverage(graph, rule)?.scope;
+        return !scope || scope === id;
+      });
+    }
+    case "rule":
+      return [id];
+    default:
+      return [];
+  }
+}
+
 const caughtIn = new WeakMap<GraphContext, Set<string>>();
 
 export function detectionOf(graph: GraphContext, id: string): Detection {
@@ -30,18 +62,8 @@ export function detectionOf(graph: GraphContext, id: string): Detection {
       return childs(graph, id).length ? "objective" : "none";
     }
     case "objective":
-      return objectiveRules(graph, id).direct.length ? "rule" : "objective";
-    case "signal": {
-      // A rule that names one signal of the objective covers that signal alone.
-      const objective = signalObjective(graph, id);
-      const rules = objective ? objectiveRules(graph, objective).direct : [];
-      return rules.some((rule) => {
-        const scope = ruleCoverage(graph, rule)?.scope;
-        return !scope || scope === id;
-      })
-        ? "rule"
-        : "objective";
-    }
+    case "signal":
+      return detectingRules(graph, id).length ? "rule" : "objective";
     case "rule":
       return "rule";
     default:

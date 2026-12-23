@@ -33,6 +33,14 @@ describe("hrefFor and parseRoute", () => {
         open: null,
       },
     ],
+    // By name on purpose, where `best` is the order nobody chose.
+    [
+      "/?sort=name",
+      {
+        view: { ...LIBRARY, sort: { key: "name", descending: false } },
+        open: null,
+      },
+    ],
     [
       "/coverage/?technique=T1003.001&matrix=ics",
       {
@@ -87,7 +95,7 @@ describe("hrefFor and parseRoute", () => {
       "/rules/00000000-0000-4000-8000-000000000000/",
       "/?o=00000000-0000-4000-8000-000000000000",
     ]) {
-      expect(parse(href), href).toEqual(MISSING);
+      expect(parse(href)).toEqual(MISSING);
     }
   });
 

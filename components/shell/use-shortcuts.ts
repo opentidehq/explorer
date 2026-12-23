@@ -15,15 +15,16 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
- * Nothing holds the focus but the page or a view as a whole. Arrows then walk the list; in a
- * pane or a menu they keep scrolling and moving as they do everywhere.
+ * The list has the focus, or nothing but the page or a view as a whole. Arrows then walk the
+ * list; in a pane, a menu or a table they keep scrolling and moving as they do everywhere.
  */
-function isIdle(): boolean {
+function walks(): boolean {
   const { activeElement } = document;
   return (
     !activeElement ||
     activeElement === document.body ||
-    activeElement.id === "view"
+    activeElement.id === "view" ||
+    activeElement.closest("[data-walk]") !== null
   );
 }
 
@@ -67,11 +68,14 @@ export function useShortcuts() {
         case "k":
           return step(-1);
         case "ArrowDown":
-          return isIdle() && step(1);
+          return walks() && step(1);
         case "ArrowUp":
-          return isIdle() && step(-1);
+          return walks() && step(-1);
         case "Enter":
-          if (!open || !isIdle()) return false;
+          // On a link or a button Enter is its own.
+          if (!open || document.activeElement?.matches("a, button"))
+            return false;
+          if (!walks()) return false;
           document.getElementById("pane")?.focus();
           return true;
         case "f":
