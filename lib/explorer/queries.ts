@@ -1,4 +1,6 @@
+import { rawFields, type RawField } from "@/lib/explorer/fields";
 import { asArray, asRecord, asText } from "@/lib/opentide/json";
+import { platformId } from "@/lib/opentide/platforms";
 import type { ObjectBody } from "@/lib/opentide/types";
 
 /** A query a rule holds, and where it is written. */
@@ -100,4 +102,85 @@ export function huntSearches(body: ObjectBody): HuntSearch[] {
       language: asText(search?.language) ?? null,
     };
   });
+}
+
+/** What each platform's queries are written in, as opentide names its offline languages. */
+const LANGUAGES = new Map([
+  ["sentinel", "KQL"],
+  ["microsoft_defender", "KQL"],
+  ["defender_for_endpoint", "KQL"],
+  ["splunk", "SPL"],
+  ["sentinel_one", "S1QL"],
+  ["crowdstrike", "CQL"],
+  ["carbon_black_cloud", "Lucene"],
+  ["sysdig", "Falco"],
+  ["bitdefender", "YARA"],
+  ["graylog", "Lucene"],
+  ["exabeam", "Exabeam Query Language"],
+  ["google_secops", "YARA-L 2.0"],
+  ["datadog", "Datadog search"],
+]);
+const ELASTIC_LANGUAGES = new Map([
+  ["esql", "ES|QL"],
+  ["eql", "EQL"],
+  ["kuery", "Kibana KQL"],
+  ["lucene", "Lucene"],
+]);
+
+/** The language of a query of this platform, or null when the file does not settle it. */
+export function queryLanguage(
+  body: ObjectBody,
+  platform: string,
+  query: RuleQuery,
+): string | null {
+  const id = platformId(platform);
+  if (id === "elastic") {
+    const block = asRecord(asRecord(body["configurations"])?.[platform]);
+    const written = asText(block?.["language"])?.trim();
+    return written
+      ? (ELASTIC_LANGUAGES.get(written.toLowerCase()) ?? written)
+      : null;
+  }
+  if (id === "harfanglab") return query.path.includes("yara") ? "YARA" : null;
+  return LANGUAGES.get(id) ?? null;
+}
+
+/** A copy of `value` without what is at these paths, so the rest of a list item stays. */
+function without(
+  value: unknown,
+  paths: ReadonlyArray<ReadonlyArray<string | number>>,
+): unknown {
+  if (value === null || typeof value !== "object" || !paths.length) {
+    return value;
+  }
+  const kept = Object.entries(value).flatMap(([key, child]) => {
+    const under = paths.filter(([step]) => String(step) === key);
+    if (under.some((path) => path.length === 1)) return [];
+    return [
+      [
+        key,
+        without(
+          child,
+          under.map((path) => path.slice(1)),
+        ),
+      ],
+    ];
+  });
+  return Array.isArray(value)
+    ? kept.map(([, child]) => child)
+    : Object.fromEntries(kept);
+}
+
+/** Everything a platform's block holds besides its status and its queries. */
+export function platformSettings(
+  body: ObjectBody,
+  platform: string,
+): RawField[] {
+  const block = asRecord(body["configurations"])?.[platform];
+  return rawFields(
+    without(block, [
+      ["status"],
+      ...platformQueries(body, platform).map(({ path }) => path.slice(2)),
+    ]),
+  );
 }

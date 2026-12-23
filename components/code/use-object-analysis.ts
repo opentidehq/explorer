@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useCatalog } from "@/components/explorer/explorer-state";
+import { useCatalog } from "@/components/shell/explorer-state";
 import type { LspClient } from "@/lib/lsp/client";
 import { readerDiagnostics, type Analysis } from "@/lib/lsp/protocol";
 import { objectUri } from "@/lib/lsp/uri";
@@ -13,8 +13,6 @@ type DocumentModule = typeof import("@/lib/lsp/object-document");
 export interface ObjectAnalysis {
   /** The YAML (or, when its serialiser cannot load, JSON); null while it loads. */
   yaml: string | null;
-  /** Whether it is a signal an objective embeds (shown without the bundle's fields). */
-  embedded: boolean;
   /** The document's URI on the server. */
   uri: string;
   /** The mapping helpers, once loaded. */
@@ -34,49 +32,48 @@ type ObjectState = Omit<ObjectAnalysis, "uri">;
 
 const INITIAL: ObjectState = {
   yaml: null,
-  embedded: false,
   module: null,
   lsp: null,
   analysis: null,
   status: "loading",
 };
 
-const yamlCache = new WeakMap<ObjectBody, Map<boolean, string>>();
+const yamlCache = new WeakMap<ObjectBody, string>();
 
 function cachedYaml(
   documents: DocumentModule,
   body: ObjectBody,
   embedded: boolean,
 ): string {
-  let byEmbedded = yamlCache.get(body);
-  if (!byEmbedded) yamlCache.set(body, (byEmbedded = new Map()));
-  let yaml = byEmbedded.get(embedded);
+  let yaml = yamlCache.get(body);
   if (yaml === undefined) {
     yaml = documents.objectYaml(body, embedded);
-    byEmbedded.set(embedded, yaml);
+    yamlCache.set(body, yaml);
   }
   return yaml;
 }
 
 /**
- * The object's document, analysed by the language server when `analyse` is on. Its YAML
- * loads first; the server starts on first use, in a worker, and its answer arrives later.
+ * The object's document, analysed by the language server. Nothing is loaded until it is
+ * `wanted`: then its YAML comes first; the server starts on first use, in a worker, and its
+ * answer arrives later.
  */
 export function useObjectAnalysis(
   summary: BundleObjectSummary,
   body: ObjectBody,
-  analyse = true,
+  wanted = true,
 ): ObjectAnalysis {
   const { summaries } = useCatalog();
   const uri = objectUri(summary);
-  // What the effect found, for the object and mode it ran for: a newer object starts over.
-  const key = `${uri} ${analyse}`;
+  // Two objects can share a file, so the state names the object it was found for.
+  const key = summary.uuid;
   const [state, setState] = useState<{ key: string } & ObjectState>({
     key,
     ...INITIAL,
   });
 
   useEffect(() => {
+    if (!wanted) return;
     let cancelled = false;
     const update = (next: Partial<ObjectState>) => {
       if (cancelled) return;
@@ -89,26 +86,27 @@ export function useObjectAnalysis(
 
     (async () => {
       let documents: DocumentModule;
+      let yaml: string;
+      let embedded: boolean;
       try {
-        // The YAML serialiser loads only when an object is opened.
+        // The YAML serialiser loads only when an object's file is needed.
         documents = await import("@/lib/lsp/object-document");
+        embedded = documents.isEmbeddedSignal(
+          summary,
+          body,
+          (id) => summaries.get(id)?.type === "objective",
+        );
+        yaml = cachedYaml(documents, body, embedded);
       } catch {
-        // Its chunk cannot load: show the object as JSON rather than a skeleton.
+        // Its chunk cannot load: show the object as JSON rather than nothing.
         update({ yaml: JSON.stringify(body, null, 2), status: "unavailable" });
         return;
       }
-      const embedded = documents.isEmbeddedSignal(
-        summary,
-        body,
-        (id) => summaries.get(id)?.type === "objective",
-      );
-      const yaml = cachedYaml(documents, body, embedded);
-      update({ yaml, embedded, module: documents });
+      update({ yaml, module: documents });
       if (embedded) {
         update({ status: "embedded" });
         return;
       }
-      if (!analyse) return;
 
       const { languageServer } = await import("@/lib/lsp/browser");
       const lsp = await languageServer(summaries.values());
@@ -116,32 +114,25 @@ export function useObjectAnalysis(
         update({ status: "unavailable" });
         return;
       }
+      if (cancelled) return;
       update({ lsp });
-      try {
-        const analysis = await lsp.analyse(
-          uri,
-          documents.OBJECT_LANGUAGE,
-          yaml,
-        );
-        update({
-          analysis: {
-            ...analysis,
-            diagnostics: readerDiagnostics(
-              analysis.diagnostics,
-              Boolean(summary.path),
-            ),
-          },
-          status: "ready",
-        });
-      } catch {
-        update({ status: "unavailable" });
-      }
+      const analysis = await lsp.analyse(uri, documents.OBJECT_LANGUAGE, yaml);
+      update({
+        analysis: {
+          ...analysis,
+          diagnostics: readerDiagnostics(
+            analysis.diagnostics,
+            Boolean(summary.path),
+          ),
+        },
+        status: "ready",
+      });
     })().catch(() => update({ status: "unavailable" }));
 
     return () => {
       cancelled = true;
     };
-  }, [key, summary, body, summaries, uri, analyse]);
+  }, [key, summary, body, summaries, uri, wanted]);
 
   const { key: stateKey, ...found } = state;
   return { ...(stateKey === key ? found : INITIAL), uri };

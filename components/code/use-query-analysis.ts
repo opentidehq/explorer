@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useCatalog } from "@/components/explorer/explorer-state";
+import { useCatalog } from "@/components/shell/explorer-state";
 import type { LspClient } from "@/lib/lsp/client";
 import type { Analysis } from "@/lib/lsp/protocol";
 
