@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCatalog, techniqueUrl } from "@/lib/explorer/catalog";
+import { libraryPlatforms } from "@/lib/explorer/coverage-standing";
 import { fieldGroups, sourceUrl } from "@/lib/explorer/fields";
 import { linkGroups } from "@/lib/explorer/links";
 import {
@@ -94,31 +95,17 @@ describe("linkGroups", () => {
   });
 });
 
-describe("the overview", () => {
-  it("counts only threats a rule covers in full", () => {
-    const { overview } = buildCatalog(withBorrower(), {});
-    expect(overview.coveredThreats).toBe(2);
-    expect(overview.threatsWithRules).toBe(1);
-  });
-
-  it("names platforms as the registry does, whichever way they are written", () => {
+describe("the library's platforms", () => {
+  it("are named as the registry does, whichever way they are written, with or without a staging index", () => {
     const bundle = makeGraphFixtureBundle();
-    bundle.stagingIndex = {
-      deployments: {
-        a: { google_secops: "PRODUCTION" },
-        b: { "google secops": "Staging", "my plugin": "production" },
-      },
-      stagingObjects: [],
-      productionObjects: [],
-    };
-    expect(buildCatalog(bundle, {}).overview.platforms).toEqual([
-      {
-        name: "google_secops",
-        label: "Google Security Operations",
-        rules: 2,
-        production: 1,
-      },
-      { name: "my_plugin", label: "my plugin", rules: 1, production: 1 },
+    delete bundle.stagingIndex;
+    const written = [["google_secops"], ["google secops", "my plugin"]];
+    for (const summary of bundle.summaries) {
+      if (summary.type === "rule") summary.platforms = written.pop() ?? [];
+    }
+    expect(libraryPlatforms(buildCatalog(bundle, {}))).toEqual([
+      "google_secops",
+      "my_plugin",
     ]);
   });
 });
@@ -132,7 +119,7 @@ it("builds URLs from corpus text without letting it change the URL", () => {
   );
   expect(
     sourceUrl(
-      { repository: "https://github.com/o/r/", ref: "main" },
+      { repository: "https://github.com/o/r", ref: "main" },
       "objects/threats/50% C#.yaml",
     ),
   ).toBe("https://github.com/o/r/blob/main/objects/threats/50%25%20C%23.yaml");

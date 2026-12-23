@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  findSurfaceTermsInText,
   flattenReferences,
   formatVocabDisplayName,
   lookupVocabTerm,
   normalizeReference,
-  parseTerrainMarkdown,
   splitPillValues,
   type VocabIndex,
 } from "@/lib/opentide/vocab";
@@ -21,34 +19,6 @@ describe("formatVocabDisplayName", () => {
     expect(
       formatVocabDisplayName("Mobile : Abuse Elevation Control Mechanism"),
     ).toBe("Abuse Elevation Control Mechanism");
-  });
-});
-
-describe("parseTerrainMarkdown", () => {
-  it("splits narrative from trailing Domains/Targets/Platforms lines", () => {
-    const parsed = parseTerrainMarkdown(
-      "Narrative prose about the threat.\n\nDomains: Enterprise, Networking\nTargets: Network Equipment\nPlatforms: Windows",
-    );
-    expect(parsed.narrative).toContain("Narrative prose");
-    expect(parsed.scopes).toHaveLength(3);
-    expect(parsed.scopes[0]?.values).toEqual(["Enterprise", "Networking"]);
-    expect(parsed.scopes[2]?.values).toEqual(["Windows"]);
-  });
-
-  it("extracts inline scoped paths from full text", () => {
-    const parsed = parseTerrainMarkdown(
-      "Applies to OS::Windows::11 and Cloud::AWS::Networking.",
-    );
-    expect(parsed.inlinePaths).toContain("OS::Windows::11");
-    expect(parsed.inlinePaths).toContain("Cloud::AWS::Networking");
-  });
-
-  it("extracts scoped paths after scope lines too", () => {
-    const parsed = parseTerrainMarkdown(
-      "Overview.\nDomains: OS::Linux\nTargets: Cloud::AWS",
-    );
-    expect(parsed.inlinePaths).toContain("OS::Linux");
-    expect(parsed.inlinePaths).toContain("Cloud::AWS");
   });
 });
 
@@ -121,28 +91,6 @@ describe("normalizeReference", () => {
         },
       }),
     ).toEqual(["https://example.com/a", "https://example.com/b"]);
-  });
-});
-
-describe("findSurfaceTermsInText", () => {
-  const index: VocabIndex = {
-    surface: {
-      Windows: { name: "Windows", description: "Microsoft Windows" },
-      "OS::Windows::11": {
-        name: "OS::Windows::11",
-        description: "Windows 11",
-      },
-      Mobile: { name: "Mobile", description: "Mobile networks" },
-    },
-  };
-
-  it("matches vocabulary terms mentioned in prose", () => {
-    expect(
-      findSurfaceTermsInText(
-        index,
-        "GSM interceptors target Mobile handsets on cellular networks.",
-      ),
-    ).toContain("Mobile");
   });
 });
 

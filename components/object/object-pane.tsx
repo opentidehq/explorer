@@ -1,5 +1,6 @@
 "use client";
 
+import { nameOf } from "@/lib/explorer/catalog";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   useObjectAnalysis,
@@ -59,7 +60,7 @@ let pressed: "previous" | "next" | null = null;
 function Steps({ id }: { id: string }) {
   const sequence = useExplorer((s) => s.sequence);
   const { openObject: open } = useExplorerActions();
-  const { summaries } = useCatalog();
+  const catalog = useCatalog();
   const ref = useRef<HTMLSpanElement>(null);
   const at = sequence.indexOf(id);
 
@@ -76,7 +77,7 @@ function Steps({ id }: { id: string }) {
   if (at < 0 || sequence.length < 2) return null;
   const step = (which: "previous" | "next", icon: ReactNode) => {
     const to = sequence[which === "next" ? at + 1 : at - 1];
-    const name = to ? (summaries.get(to)?.name ?? to) : null;
+    const name = to ? nameOf(catalog, to) : null;
     const key = which === "next" ? "J" : "K";
     return (
       <button

@@ -7,7 +7,6 @@ import {
   getDetectionChain,
   inEdges,
   outEdges,
-  stableCoord,
 } from "@/lib/graph/corpus-graph";
 import {
   DISTANT_ID,
@@ -437,30 +436,5 @@ describe.skipIf(!corpusRun)("buildCorpusGraph on the library corpus", () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
-});
-
-describe("stableCoord", () => {
-  it("is deterministic, bounded, and independent across axes", () => {
-    const ids = Array.from(
-      { length: 400 },
-      (_, i) =>
-        `${i.toString(16).padStart(8, "0")}-4b61-4116-bd97-de54b02b197e`,
-    );
-    const xs = ids.map((id) => stableCoord(id, 0));
-    const ys = ids.map((id) => stableCoord(id, 1));
-    expect(stableCoord(ids[0]!, 0)).toBe(xs[0]);
-    for (const v of [...xs, ...ys]) {
-      expect(v).toBeGreaterThanOrEqual(-1);
-      expect(v).toBeLessThanOrEqual(1);
-    }
-    // Seeds on a line start ForceAtlas2 degenerate; x and y must not correlate.
-    const mean = (a: number[]) => a.reduce((sum, v) => sum + v, 0) / a.length;
-    const mx = mean(xs);
-    const my = mean(ys);
-    const cov = mean(xs.map((x, i) => (x - mx) * (ys[i]! - my)));
-    const sd = (a: number[], m: number) =>
-      Math.sqrt(mean(a.map((v) => (v - m) ** 2)));
-    expect(Math.abs(cov / (sd(xs, mx) * sd(ys, my)))).toBeLessThan(0.15);
   });
 });

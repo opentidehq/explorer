@@ -13,7 +13,7 @@ import {
 } from "react";
 import { useExplorerActions } from "@/components/shell/explorer-state";
 import { useArrowEntry } from "@/components/ui/use-arrow-entry";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import {
   hrefFor,
   type AttackShow,

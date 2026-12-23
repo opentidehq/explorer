@@ -6,6 +6,8 @@ import {
   normalizeExplorerBundle,
 } from "@/lib/data/catalog";
 import { buildCatalog } from "@/lib/explorer/catalog";
+import { libraryPlatforms } from "@/lib/explorer/coverage-standing";
+import { threatsWithRules } from "@/lib/opentide/coverage";
 import { collectFilterOptions } from "@/lib/search/engine";
 import type {
   ExplorerBundle,
@@ -189,7 +191,7 @@ describe("normalizeExplorerBundle", () => {
           type: "threat",
           name: "Threat",
           techniques: ["T1078", 7, null],
-          actors: "APT29",
+          actors: 7,
           relatedCount: 0,
         },
       ],
@@ -336,17 +338,16 @@ describe("the fixture corpus (OPENTIDE_USE_FIXTURE=1)", () => {
   it("loads into a catalogue the explorer can show", () => {
     const catalog = buildCatalog(raw, {});
 
-    expect(catalog.overview.counts).toEqual({
-      threat: 2,
-      objective: 1,
-      signal: 1,
-      rule: 2,
-    });
-    expect(catalog.overview.threatsWithRules).toBe(1);
-    expect(catalog.overview.chainingLinks).toBe(2);
-    expect(catalog.overview.platforms).toMatchObject([
-      { name: "defender_for_endpoint", rules: 1, production: 1 },
-      { name: "sentinel", rules: 1, production: 0 },
+    expect(
+      Object.values(catalog.byType).map((objects) => objects.length),
+    ).toEqual([2, 1, 1, 2]);
+    expect(threatsWithRules(catalog.graph).size).toBe(1);
+    expect(
+      catalog.corpus.edges.filter(({ kind }) => kind === "chaining"),
+    ).toHaveLength(2);
+    expect(libraryPlatforms(catalog)).toEqual([
+      "defender_for_endpoint",
+      "sentinel",
     ]);
     const { stagingObjects, productionObjects } = raw.stagingIndex!;
     for (const id of [...stagingObjects, ...productionObjects]) {

@@ -69,6 +69,9 @@ function impactOf(catalog: Catalog, row: TelemetryRow): SourceImpact {
 
 const impacts = new WeakMap<Catalog, readonly SourceImpact[]>();
 
+/** Whether two names are of one log: they are compared whatever their case. */
+const isLog = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * The rows of the export, with the logs signals name in it; without an export, only those
  * the signals name. Nothing says of such a log whether the corpus has it.
@@ -82,7 +85,7 @@ function sourceRows(catalog: Catalog): TelemetryRow[] {
         ? {
             ...row,
             signals: signals.flatMap(({ id, sources }) =>
-              sources.some(({ name }) => name === row.name) ? id : [],
+              sources.some(({ name }) => isLog(name, row.name)) ? id : [],
             ),
           }
         : row,

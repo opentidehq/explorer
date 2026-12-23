@@ -180,13 +180,6 @@ export function logSourceKey(source: { system: string; name: string }): string {
   return `${source.system}:${source.name}`;
 }
 
-export function findLogSource(
-  visibility: VisibilityExport,
-  key: string,
-): VisibilityLogSource | undefined {
-  return visibility.logsources.find((source) => logSourceKey(source) === key);
-}
-
 export type LogSourceUse = "query" | "signal" | "objective";
 
 /** The log sources an object uses, and how: a rule's query or signal, a signal, an objective. */
@@ -207,59 +200,6 @@ export function logSourcesFor(
       found.push({ source, how: "objective" });
   }
   return found;
-}
-
-export interface VisibilityOverview {
-  logsources: number;
-  withColumns: number;
-  used: number;
-  withoutColumns: number;
-  unused: number;
-  undeclared: number;
-  systems: Array<{
-    name: string;
-    logsources: number;
-    withColumns: number;
-    used: number;
-  }>;
-}
-
-/** The tiles: log sources per system, how many declare columns, what needs attention. */
-export function visibilityOverview(
-  visibility: VisibilityExport,
-): VisibilityOverview {
-  const bySystem = new Map<
-    string,
-    { logsources: number; withColumns: number; used: number }
-  >();
-  for (const source of visibility.logsources) {
-    const row = bySystem.get(source.system) ?? {
-      logsources: 0,
-      withColumns: 0,
-      used: 0,
-    };
-    row.logsources += 1;
-    if (source.columns.length) row.withColumns += 1;
-    if (source.rules.length || source.objectives.length) row.used += 1;
-    bySystem.set(source.system, row);
-  }
-  const systems = [...bySystem.entries()]
-    .map(([name, row]) => ({ name, ...row }))
-    .toSorted(
-      (a, b) => b.logsources - a.logsources || a.name.localeCompare(b.name),
-    );
-  const total = visibility.logsources.length;
-  const withColumns = systems.reduce((sum, s) => sum + s.withColumns, 0);
-  const used = systems.reduce((sum, s) => sum + s.used, 0);
-  return {
-    logsources: total,
-    withColumns,
-    used,
-    withoutColumns: total - withColumns,
-    unused: total - used,
-    undeclared: visibility.undeclared.length,
-    systems,
-  };
 }
 
 /** Whether a log source answers a search: words match its name or description. */

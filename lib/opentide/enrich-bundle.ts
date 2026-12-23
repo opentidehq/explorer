@@ -54,9 +54,24 @@ function readSummaries(summaries: unknown): Map<string, BundleObjectSummary> {
   return byId;
 }
 
-function readStagingIndex(value: unknown): StagingIndex | undefined {
+/** Where each rule is deployed; without the index, what the rules' own statuses say. */
+function readStagingIndex(
+  value: unknown,
+  summaries: Iterable<BundleObjectSummary>,
+): StagingIndex {
   const index = asRecord(value);
-  if (!index) return undefined;
+  if (!index) {
+    const rules = [...summaries].filter(({ type }) => type === "rule");
+    const having = (wanted: string) =>
+      rules.flatMap(({ uuid, status }) =>
+        status?.toUpperCase() === wanted ? uuid : [],
+      );
+    return {
+      deployments: emptyIndex(),
+      stagingObjects: having("STAGING"),
+      productionObjects: having("PRODUCTION"),
+    };
+  }
   const deployments = emptyIndex<Record<string, string>>();
   for (const [uuid, statuses] of Object.entries(
     asRecord(index.deployments) ?? {},
@@ -76,7 +91,8 @@ function readStagingIndex(value: unknown): StagingIndex | undefined {
 
 function readSource(value: unknown): BundleSource | undefined {
   const source = asRecord(value);
-  const repository = asText(source?.repository);
+  // Addresses under it are written with what follows: `…/tree/main`.
+  const repository = asText(source?.repository)?.replace(/(\.git)?\/*$/, "");
   const ref = asText(source?.ref);
   return repository && ref ? { repository, ref } : undefined;
 }
@@ -105,13 +121,21 @@ function signalBody(
   };
 }
 
-function signalSummary(uuid: string, body: ObjectBody): BundleObjectSummary {
+/** The summary of an object the generator gave none: an embedded signal, a model alone. */
+function missingSummary(
+  uuid: string,
+  type: ObjectType,
+  body: ObjectBody,
+): BundleObjectSummary {
   // A signal has a severity, not a deployment status; the generators give it none either.
   return {
     uuid,
-    type: "signal",
+    type,
     name: asText(body.name) ?? uuid,
-    schema: SIGNAL_SCHEMA,
+    schema:
+      type === "signal"
+        ? SIGNAL_SCHEMA
+        : asText(asRecord(body.metadata)?.schema),
     techniques: [],
     actors: [],
     relatedCount: 1 + asStrings(body.entities).length,
@@ -167,10 +191,10 @@ export function enrichBundle(bundle: ExplorerBundle): ExplorerBundle {
       put("signal", id, signalBody(id, entry, objective));
     }
   }
-  for (const [id, body] of Object.entries(models.signal)) {
+  for (const [id, type] of types) {
     const summary = summaries.get(id);
-    if (!summary) summaries.set(id, signalSummary(id, body));
-    else summary.schema ??= SIGNAL_SCHEMA;
+    if (!summary) summaries.set(id, missingSummary(id, type, flatIndex[id]!));
+    else if (type === "signal") summary.schema ??= SIGNAL_SCHEMA;
   }
 
   resolve = idResolver(types.keys());
@@ -192,7 +216,7 @@ export function enrichBundle(bundle: ExplorerBundle): ExplorerBundle {
     chaining,
     signals: models.signal,
     summaries: [...summaries.values()],
-    stagingIndex: readStagingIndex(bundle.stagingIndex),
+    stagingIndex: readStagingIndex(bundle.stagingIndex, summaries.values()),
     source: readSource(bundle.source),
   };
 }

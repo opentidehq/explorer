@@ -1,6 +1,7 @@
 import type { Catalog } from "@/lib/explorer/catalog";
 import {
   isDetected,
+  libraryPlatforms,
   noCounts,
   STANDINGS,
   standingOn,
@@ -45,11 +46,6 @@ export function valuesOf(
     case "criticality":
       return facts.criticality === null ? [] : [facts.criticality];
   }
-}
-
-/** The platforms the library has a rule for, the one with the most rules first. */
-export function libraryPlatforms(catalog: Catalog): string[] {
-  return catalog.overview.platforms.map(({ name }) => name);
 }
 
 export interface BreakdownRow {

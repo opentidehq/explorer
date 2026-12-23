@@ -5,7 +5,7 @@ import { RouteLink, useCatalog } from "@/components/shell/explorer-state";
 import { OutIcon } from "@/components/shell/icons";
 import { Markdown } from "@/components/ui/markdown";
 import { ObjectRows, PaneHead } from "@/components/ui/pane-parts";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { techniqueUrl } from "@/lib/explorer/catalog";
 import { coverageModel } from "@/lib/explorer/coverage-models";
 import { searchView } from "@/lib/explorer/route";

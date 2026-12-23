@@ -19,6 +19,7 @@ import {
 } from "@/components/object/parts";
 import { ReadLayout } from "@/components/object/read-layout";
 import { useCatalog } from "@/components/shell/explorer-state";
+import { plural } from "@/lib/explorer/numbers";
 import {
   fieldGroups,
   objectDescription,
@@ -27,8 +28,6 @@ import {
 import { objectiveRules } from "@/lib/opentide/coverage";
 import { childs, effectiveSignals } from "@/lib/opentide/graph";
 import { asRecord, asText } from "@/lib/opentide/json";
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 const RULES = 8;
 

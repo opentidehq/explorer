@@ -18,7 +18,7 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { useOpenKey } from "@/components/ui/pane-parts";
 import { usePaneSequence } from "@/components/ui/use-pane-sequence";
 import { FilterBox, Segments } from "@/components/ui/segments";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import {
   DATA_STATES,
   dataOfSignals,
@@ -514,7 +514,6 @@ function signalColumns(
   catalog: Catalog,
   named: boolean,
 ): Array<Column<SignalData>> {
-  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   return [
     {
       key: "name",
@@ -527,9 +526,9 @@ function signalColumns(
             className="cover cut"
             data-row=""
             tabIndex={tabIndex}
-            title={nameOf(id)}
+            title={nameOf(catalog, id)}
           >
-            {nameOf(id)}
+            {nameOf(catalog, id)}
           </ObjectLink>
         </>
       ),
@@ -601,7 +600,6 @@ function SignalNeeds({ tabs }: { tabs: ReactNode }) {
   const openId = useOpenObject();
   const all = useMemo(() => [...dataOfSignals(catalog).values()], [catalog]);
   const named = all.some(({ sources }) => sources.length);
-  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   const matching = useMemo(
     () =>
       all.filter((data) =>
@@ -641,9 +639,9 @@ function SignalNeeds({ tabs }: { tabs: ReactNode }) {
       "Rules",
     ],
     rows: rows.map(({ id, state, availability, sources, requirements }) => [
-      nameOf(id),
+      nameOf(catalog, id),
       id,
-      nameOf(signalObjective(catalog.graph, id) ?? ""),
+      nameOf(catalog, signalObjective(catalog.graph, id) ?? ""),
       DATA_LABELS[state],
       availability,
       sources.map(({ name }) => name).join(", "),
@@ -698,7 +696,6 @@ function SignalNeeds({ tabs }: { tabs: ReactNode }) {
 }
 
 function threatColumns(catalog: Catalog): Array<Column<ThreatNeed>> {
-  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   return [
     {
       key: "name",
@@ -711,9 +708,9 @@ function threatColumns(catalog: Catalog): Array<Column<ThreatNeed>> {
             className="cover cut"
             data-row=""
             tabIndex={tabIndex}
-            title={nameOf(id)}
+            title={nameOf(catalog, id)}
           >
-            {nameOf(id)}
+            {nameOf(catalog, id)}
           </ObjectLink>
         </>
       ),
@@ -766,7 +763,6 @@ function ThreatNeeds({ tabs }: { tabs: ReactNode }) {
         ),
     [withSignals, show, catalog],
   );
-  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   const columns = threatColumns(catalog);
   const table = (): CsvTable => ({
     head: [
@@ -777,7 +773,7 @@ function ThreatNeeds({ tabs }: { tabs: ReactNode }) {
       ...DATA_STATES.map((state) => DATA_LABELS[state]),
     ],
     rows: rows.map(({ id, signals, counts }) => [
-      nameOf(id),
+      nameOf(catalog, id),
       id,
       catalog.facts.get(id)?.criticality ?? null,
       signals.length,

@@ -36,6 +36,8 @@ export interface ThreatStanding {
   signals: boolean;
   /** The rules on an objective that names it, by the platform they are for. */
   platforms: ReadonlyMap<string, "rule" | "production">;
+  /** The platforms of the rules that cover part of it. */
+  partly: ReadonlySet<string>;
 }
 
 const productions = new WeakMap<Catalog, ReadonlySet<string>>();
@@ -44,15 +46,7 @@ const productions = new WeakMap<Catalog, ReadonlySet<string>>();
 export function rulesInProduction(catalog: Catalog): ReadonlySet<string> {
   let ids = productions.get(catalog);
   if (!ids) {
-    const index = catalog.bundle.stagingIndex;
-    ids = new Set(
-      index
-        ? index.productionObjects
-        : // An export without the index still has each rule's own status.
-          catalog.byType.rule
-            .filter(({ status }) => status?.toUpperCase() === "PRODUCTION")
-            .map(({ uuid }) => uuid),
-    );
+    ids = new Set(catalog.bundle.stagingIndex?.productionObjects);
     productions.set(catalog, ids);
   }
   return ids;
@@ -76,6 +70,26 @@ function inProductionOn(
 export function rulePlatforms(catalog: Catalog, rule: string): string[] {
   const names = catalog.summaries.get(rule)?.platforms ?? [];
   return [...new Set(names.map(platformId))];
+}
+
+const libraries = new WeakMap<Catalog, readonly string[]>();
+
+/** The platforms the library has a rule for, the one with the most rules first. */
+export function libraryPlatforms(catalog: Catalog): readonly string[] {
+  let names = libraries.get(catalog);
+  if (!names) {
+    const rules = new Map<string, number>();
+    for (const { uuid } of catalog.byType.rule) {
+      for (const platform of rulePlatforms(catalog, uuid)) {
+        rules.set(platform, (rules.get(platform) ?? 0) + 1);
+      }
+    }
+    names = [...rules]
+      .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([name]) => name);
+    libraries.set(catalog, names);
+  }
+  return names;
 }
 
 /** The status a rule has on each platform it is for; null where the export has none. */
@@ -119,11 +133,11 @@ export function threatStandings(catalog: Catalog): readonly ThreatStanding[] {
     list = catalog.byType.threat.map(({ uuid: id }) => {
       const objectives = childs(graph, id);
       const rules = new Set<string>();
-      let partial = false;
+      const partial = new Set<string>();
       for (const objective of objectives) {
         const { direct, partial: shared } = objectiveRules(graph, objective);
         for (const rule of direct) rules.add(rule);
-        partial ||= shared.length > 0;
+        for (const rule of shared) partial.add(rule);
       }
       const platforms = new Map<string, "rule" | "production">();
       for (const rule of rules) {
@@ -137,7 +151,7 @@ export function threatStandings(catalog: Catalog): readonly ThreatStanding[] {
         ? [...rules].some((rule) => production.has(rule))
           ? "production"
           : "rule"
-        : partial
+        : partial.size
           ? "partial"
           : objectives.length
             ? "objective"
@@ -150,6 +164,11 @@ export function threatStandings(catalog: Catalog): readonly ThreatStanding[] {
           (objective) => effectiveSignals(graph, objective).length > 0,
         ),
         platforms,
+        partly: new Set(
+          [...partial].flatMap((rule) =>
+            placesOf(rule).map(([platform]) => platform),
+          ),
+        ),
       };
     });
     standings.set(catalog, list);
@@ -158,17 +177,14 @@ export function threatStandings(catalog: Catalog): readonly ThreatStanding[] {
 }
 
 /**
- * How a threat stands on one platform: only that platform's rules look for it there. A rule
- * for another platform leaves it at what its objective says.
+ * How a threat stands on one platform: only that platform's rules look for it there, in full
+ * or in part. A rule for another platform leaves it at what its objective says.
  */
 export function standingOn(threat: ThreatStanding, platform: string): Standing {
   const place = threat.platforms.get(platform);
   if (place) return place;
-  return threat.platforms.size ||
-    threat.standing === "rule" ||
-    threat.standing === "production"
-    ? "objective"
-    : threat.standing;
+  if (threat.partly.has(platform)) return "partial";
+  return threat.standing === "none" ? "none" : "objective";
 }
 
 /** Whether a rule looks for it. */

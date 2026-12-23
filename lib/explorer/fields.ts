@@ -127,8 +127,9 @@ export function sourceUrl(
   if (!source || !path) return null;
   // A file name can hold `#` or a space, which mean something else in a URL.
   const file = encodePath(path);
-  const repository = source.repository.replace(/\/+$/, "");
-  return safeHttpUrl(`${repository}/blob/${encodePath(source.ref)}/${file}`);
+  return safeHttpUrl(
+    `${source.repository}/blob/${encodePath(source.ref)}/${file}`,
+  );
 }
 
 /* What the registry does not know -------------------------------------------------------- */

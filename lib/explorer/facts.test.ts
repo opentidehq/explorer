@@ -55,6 +55,21 @@ const catalog = makeCatalog([
 ]);
 
 describe("facts", () => {
+  it("leaves out surfaces and actors that say nothing", () => {
+    const { facts } = makeCatalog([
+      {
+        id: "blank",
+        type: "threat",
+        actors: ["", "  "],
+        body: { threat: { surface: ["", " :: ", "OS::::Linux "] } },
+      },
+    ]);
+    expect(facts.get("blank")).toMatchObject({
+      actors: [],
+      surfaces: ["OS::Linux"],
+    });
+  });
+
   it("reads a threat's own", () => {
     expect(catalog.facts.get("caught")).toEqual({
       detection: "rule",

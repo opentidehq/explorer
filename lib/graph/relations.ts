@@ -80,7 +80,8 @@ const CHAINING = new Map<string, { relation: Relation; turned: boolean }>([
   ["implemented", { relation: "form", turned: true }],
 ]);
 
-function readChaining(written: string): {
+/** What a chaining relation says, by its last part, for the threat that writes it. */
+export function readChaining(written: string): {
   relation: Relation;
   turned: boolean;
 } {

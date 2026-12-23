@@ -49,6 +49,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
 
@@ -308,6 +309,8 @@ describe("the map", () => {
     const marks = () =>
       [...map.querySelectorAll(".map-name")].map((a) => a.textContent);
     await waitFor(() => expect(marks()).toHaveLength(4));
+    // The keys follow the map's order, which is set once it is drawn.
+    await act(async () => undefined);
     map.focus();
     await press("ArrowDown", map);
     expect(map.querySelector(".map-name[aria-current=true]")?.textContent).toBe(
@@ -324,6 +327,5 @@ describe("the map", () => {
     await waitFor(() => expect(marks()).toHaveLength(2));
     await press("m", map);
     expect(await list()).toBeTruthy();
-    vi.restoreAllMocks();
   });
 });

@@ -1,4 +1,5 @@
-import type { Catalog } from "@/lib/explorer/catalog";
+import { plural } from "@/lib/explorer/numbers";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import { hasVisibility } from "@/lib/explorer/coverage-data";
 import { detectionOf, type Detection } from "@/lib/explorer/detection";
 import {
@@ -75,10 +76,6 @@ function usedTechniques(catalog: Catalog): Technique[] {
   return list;
 }
 
-export function countOf(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-}
-
 /** Where to work next: the threats nothing detects, the most critical on top. */
 const UNDETECTED: LibraryView = {
   ...LIBRARY,
@@ -108,7 +105,6 @@ export interface Opened {
 
 /** The views, and what else is done from anywhere. */
 function commands(catalog: Catalog, about: Opened | null): PaletteEntry[] {
-  const nameOf = (id: string) => catalog.summaries.get(id)?.name ?? id;
   const go = (
     key: string,
     label: string,
@@ -126,7 +122,7 @@ function commands(catalog: Catalog, about: Opened | null): PaletteEntry[] {
             "undetected",
             "Threats nothing detects, most critical first",
             { view: UNDETECTED, open: null },
-            countOf(undetected, "threat"),
+            plural(undetected, "threat"),
           ),
         ]
       : []),
@@ -138,13 +134,13 @@ function commands(catalog: Catalog, about: Opened | null): PaletteEntry[] {
             "in-graph",
             "What is open, in the graph",
             inGraph("around", about.id, about.covers),
-            nameOf(about.id),
+            nameOf(catalog, about.id),
           ),
           go(
             "paths-through",
             "Attack paths through what is open",
             inGraph("paths", about.id, about.covers),
-            nameOf(about.id),
+            nameOf(catalog, about.id),
           ),
         ]
       : [
@@ -174,7 +170,7 @@ function filters(catalog: Catalog, text: string): PaletteEntry[] {
     .map(({ insert }) => ({
       key: insert,
       label: insert,
-      note: countOf(
+      note: plural(
         searchCatalog(catalog.search, parseFilterTokens(insert), {
           limit: Number.POSITIVE_INFINITY,
         }).length,
@@ -230,7 +226,7 @@ export function paletteSections(
       entries: named.map(({ id, name, objects }) => ({
         key: id,
         label: name ? `${id} ${name}` : id,
-        note: countOf(objects, "object"),
+        note: plural(objects, "object"),
         lead: "go",
         to: { open: { kind: "technique", id } },
       })),
@@ -249,7 +245,7 @@ export function paletteSections(
             {
               key: "search",
               label: `Everything that matches “${text}”`,
-              note: countOf(matches.length, "object"),
+              note: plural(matches.length, "object"),
               lead: "search",
               to: { view: searchView(text), open: null },
             },

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useCatalog } from "@/components/shell/explorer-state";
 import { CheckIcon, CloseIcon, DownIcon } from "@/components/shell/icons";
 import { Popover } from "@/components/shell/popover";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { libraryActors } from "@/lib/explorer/coverage-models";
 import type { AttackShow } from "@/lib/explorer/route";
 import type { AttackMatrixModel } from "@/lib/graph/attack-mapping";

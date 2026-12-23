@@ -4,7 +4,7 @@ import { RouteLink, useCatalog } from "@/components/shell/explorer-state";
 import { SystemName } from "@/components/visibility/visibility-view";
 import { TlpBadge } from "@/components/visibility/tlp-badge";
 import { ObjectRows, PaneHead } from "@/components/ui/pane-parts";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { techniqueName } from "@/lib/explorer/catalog";
 import {
   sourceImpact,

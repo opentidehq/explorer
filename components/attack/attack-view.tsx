@@ -15,11 +15,11 @@ import {
   useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { useOpenKey } from "@/components/ui/pane-parts";
-import { plural } from "@/components/ui/plural";
+import { plural } from "@/lib/explorer/numbers";
 import { usePaneSequence } from "@/components/ui/use-pane-sequence";
 import { FilterBox, Segments, type Segment } from "@/components/ui/segments";
 import type { Catalog } from "@/lib/explorer/catalog";
-import { libraryPlatforms } from "@/lib/explorer/coverage-breakdown";
+import { libraryPlatforms } from "@/lib/explorer/coverage-standing";
 import { coverageModel, libraryActors } from "@/lib/explorer/coverage-models";
 import {
   ATTACK_COLOURS,
@@ -401,9 +401,7 @@ function useMatrices(current: Matrix): Array<Segment<Matrix>> {
       MATRICES.filter(
         (matrix) =>
           matrix === current ||
-          catalog.overview.attack.some(
-            (row) => row.matrix === MATRIX_KIND[matrix],
-          ),
+          catalog.attack.some((row) => row.matrix === MATRIX_KIND[matrix]),
       ).map((matrix) => ({ value: matrix, label: MATRIX_KIND[matrix] })),
     [catalog, current],
   );

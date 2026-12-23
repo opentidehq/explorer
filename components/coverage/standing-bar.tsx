@@ -1,3 +1,4 @@
+import { percent } from "@/lib/explorer/numbers";
 import { barParts, detectedOf } from "@/lib/explorer/coverage-breakdown";
 import type {
   Standing,
@@ -45,15 +46,6 @@ export function StandingBar({
       </span>
     </span>
   );
-}
-
-export function percent(part: number, whole: number): string {
-  if (!whole) return "–";
-  const share = (100 * part) / whole;
-  // Neither nothing nor everything is to be rounded away.
-  if (share > 0 && share < 1) return "<1%";
-  if (share > 99 && share < 100) return ">99%";
-  return `${Math.round(share)}%`;
 }
 
 export function detectedShare(counts: StandingCounts, threats: number): string {

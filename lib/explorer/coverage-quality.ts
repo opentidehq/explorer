@@ -9,6 +9,7 @@ import {
 } from "@/lib/explorer/coverage-data";
 import { coverageModel } from "@/lib/explorer/coverage-models";
 import {
+  libraryPlatforms,
   objectivesWithoutRule,
   rulePlatforms,
   ruleStatuses,
@@ -192,7 +193,7 @@ function find(catalog: Catalog, name: CheckName): CheckResult | null {
       return singleRuleTechniques(catalog);
     case "single-platform-rules": {
       // With one platform in the library, every rule is on it: nothing to ask.
-      if (catalog.overview.platforms.length < 2) return null;
+      if (libraryPlatforms(catalog).length < 2) return null;
       return {
         name,
         of: "rule",

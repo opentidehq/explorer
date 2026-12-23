@@ -1,3 +1,4 @@
+import { ORDER_RELATIONS, readChaining } from "@/lib/graph/relations";
 import type { Catalog } from "@/lib/explorer/catalog";
 import { inEdges, outEdges } from "@/lib/graph/corpus-graph";
 import { objectiveRules, ruleCoverage } from "@/lib/opentide/coverage";
@@ -265,20 +266,6 @@ function signalField(reuse: boolean | undefined): string {
 /** Where the other threat of a chaining link stands, seen from the one being read. */
 export type ChainRole = "before" | "after" | "form" | "variant" | "with";
 
-/**
- * By the relation's last part, for the threat that writes it (`chaining_relations`): what it
- * `precedes` or makes easier (`enabled`) comes after it; it is a form of what it `implements`.
- */
-const CHAIN_ROLES = new Map<string, ChainRole>([
-  ["precedes", "after"],
-  ["preceeds", "after"],
-  ["succeeds", "before"],
-  ["enabled", "after"],
-  ["enabling", "before"],
-  ["implements", "form"],
-  ["implemented", "variant"],
-]);
-
 const OPPOSITE: Record<ChainRole, ChainRole> = {
   before: "after",
   after: "before",
@@ -291,9 +278,17 @@ export function chainRole(
   relation: string | undefined,
   direction: "out" | "in",
 ): ChainRole {
-  const name = relation?.split("::").pop()?.trim().toLowerCase() ?? "";
-  // A relation this explorer does not know still links the two.
-  const role = CHAIN_ROLES.get(name) ?? "with";
+  const { relation: says, turned } = readChaining(relation ?? "");
+  const role =
+    says === "form"
+      ? turned
+        ? "variant"
+        : "form"
+      : ORDER_RELATIONS.has(says)
+        ? turned
+          ? "before"
+          : "after"
+        : "with";
   return direction === "out" ? role : OPPOSITE[role];
 }
 

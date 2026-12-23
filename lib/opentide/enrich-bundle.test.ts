@@ -108,6 +108,52 @@ describe("enrichBundle", () => {
     expect(bundle.generatedAt).toBe("");
   });
 
+  it.each(["", "/", ".git", ".git/"])(
+    "reads a repository's address written with %j at its end",
+    (end) => {
+      const repository = "https://example.org/team/library";
+      const { source } = enrich({
+        source: { repository: repository + end, ref: "main" },
+      });
+      expect(source).toEqual({ repository, ref: "main" });
+    },
+  );
+
+  it("lists an object that has a model and no summary", () => {
+    const bundle = enrich({
+      models: {
+        threat: { t: { name: "Threat", metadata: { schema: "threat::2.1" } } },
+        objective: {},
+        signal: {},
+        rule: { r: {} },
+      },
+      signals: {},
+      flatIndex: { t: { name: "Threat" }, r: {} },
+      summaries: [],
+    });
+    expect(
+      bundle.summaries.map(({ uuid, type, name }) => [uuid, type, name]),
+    ).toEqual([
+      ["t", "threat", "Threat"],
+      ["r", "rule", "r"],
+    ]);
+  });
+
+  it("reads where rules are deployed from their status without the index", () => {
+    const status = (uuid: string, value: string) =>
+      summary(uuid, "rule", { status: value });
+    const { stagingIndex } = enrich({
+      flatIndex: { a: {}, b: {}, c: {} },
+      summaries: [
+        status("a", "PRODUCTION"),
+        status("b", "staging"),
+        status("c", "DEVELOPMENT"),
+      ],
+    });
+    expect(stagingIndex?.productionObjects).toEqual(["a"]);
+    expect(stagingIndex?.stagingObjects).toEqual(["b"]);
+  });
+
   it("indexes by ids that name Object's own members", () => {
     const raw = JSON.parse(`{
       "flatIndex": {"__proto__": {"name": "Proto"}, "t": {"name": "T"}},

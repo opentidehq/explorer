@@ -118,6 +118,15 @@ function actorName(vocab: VocabIndex, id: string): string {
     : formatActorFallbackLabel(id);
 }
 
+/**
+ * A surface's path without blank steps: a tree of surfaces is walked down from the empty
+ * path, so none can be a surface itself.
+ */
+function surfacePath(written: string): string[] {
+  const path = written.split("::").flatMap((step) => step.trim() || []);
+  return path.length ? [path.join("::")] : [];
+}
+
 /** The facts of every object, by its id. */
 export function buildFacts(
   bundle: ExplorerBundle,
@@ -155,12 +164,15 @@ export function buildFacts(
         byTactic,
       ),
       surfaces: distinct((threat) =>
-        asStrings(asRecord(flatIndex[threat]?.["threat"])?.["surface"]),
+        asStrings(asRecord(flatIndex[threat]?.["threat"])?.["surface"]).flatMap(
+          surfacePath,
+        ),
       ),
       criticality: (level ? level.level : written) ?? null,
       rank: level ? level.rank : LEVELS.length + (written ? 0 : 1),
       actors: distinct((threat) =>
-        (summaries.get(threat)?.actors ?? []).map((actor) => {
+        (summaries.get(threat)?.actors ?? []).flatMap((actor) => {
+          if (!actor.trim()) return [];
           let name = actors.get(actor);
           if (!name) actors.set(actor, (name = actorName(vocab, actor)));
           return name;

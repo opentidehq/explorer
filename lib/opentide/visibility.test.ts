@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  findLogSource,
   logSourceKey,
   logSourcesFor,
   matchesLogSource,
@@ -10,7 +9,6 @@ import {
   showsTelemetry,
   sortTelemetry,
   telemetryRows,
-  visibilityOverview,
   type TelemetryShow,
 } from "@/lib/opentide/visibility";
 import { VISIBILITY_FIXTURE } from "@/lib/opentide/test-fixtures";
@@ -25,7 +23,7 @@ describe("normalizeVisibility", () => {
       "sentinel:Contoso_Audit_CL",
       "splunk:WinEventLog:Security",
     ]);
-    const security = findLogSource(visibility!, "sentinel:SecurityEvent")!;
+    const security = visibility!.logsources[0]!;
     expect(security.columns[0]).toEqual({
       name: "EventID",
       type: "int",
@@ -93,24 +91,6 @@ describe("what uses a log source", () => {
       logSourcesFor(visibility, "objective-1").map(({ how }) => how),
     ).toEqual(["objective"]);
     expect(logSourcesFor(null, "rule-1")).toEqual([]);
-  });
-
-  it("counts log sources per system and what needs attention", () => {
-    const overview = visibilityOverview(visibility!);
-    expect(overview).toMatchObject({
-      logsources: 3,
-      withColumns: 1,
-      used: 2,
-      withoutColumns: 2,
-      unused: 1,
-      undeclared: 1,
-    });
-    expect(overview.systems[0]).toEqual({
-      name: "sentinel",
-      logsources: 2,
-      withColumns: 1,
-      used: 1,
-    });
   });
 
   it("searches names and descriptions", () => {

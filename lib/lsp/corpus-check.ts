@@ -152,54 +152,6 @@ export async function checkCorpus(
   };
 }
 
-/** A code's findings across the corpus. */
-export interface CodeSummary {
-  code: string;
-  severity: Severity;
-  /** The objects with it, each with the fields it is on. */
-  objects: Array<{ uuid: string; fields: string[]; message: string }>;
-  count: number;
-}
-
-/** Findings grouped by code, most severe first, then the most frequent. */
-export function summariseByCode(result: CorpusResult): CodeSummary[] {
-  const codes = new Map<string, CodeSummary>();
-  for (const [uuid, found] of Object.entries(result.findings)) {
-    for (const finding of found) {
-      let summary = codes.get(finding.code);
-      if (!summary) {
-        summary = {
-          code: finding.code,
-          severity: finding.severity,
-          objects: [],
-          count: 0,
-        };
-        codes.set(finding.code, summary);
-      }
-      summary.severity = Math.min(
-        summary.severity,
-        finding.severity,
-      ) as Severity;
-      summary.count++;
-      // Objects come one after another, so this one is last if it is there at all.
-      let object = summary.objects.at(-1);
-      if (object?.uuid !== uuid) {
-        object = { uuid, fields: [], message: finding.message };
-        summary.objects.push(object);
-      }
-      if (finding.field && !object.fields.includes(finding.field)) {
-        object.fields.push(finding.field);
-      }
-    }
-  }
-  return [...codes.values()].toSorted(
-    (a, b) =>
-      a.severity - b.severity ||
-      b.count - a.count ||
-      a.code.localeCompare(b.code),
-  );
-}
-
 /** The objects with at least one finding of `severity` or worse. */
 export function objectsAtLeast(
   result: CorpusResult,

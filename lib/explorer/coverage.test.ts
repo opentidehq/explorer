@@ -134,6 +134,15 @@ describe("a breakdown", () => {
     expect(sentinel!.slice(1, 3)).toEqual([0, 1]);
   });
 
+  it("counts as partly covered only on the platform of the shared rule", () => {
+    const { splunk, sentinel } = counted("platform");
+    const partial = (platform: string) =>
+      breakdown(catalog, "platform").find(({ value }) => value === platform)!
+        .counts.partial;
+    expect([splunk, sentinel]).not.toContain(undefined);
+    expect([partial("splunk"), partial("sentinel")]).toEqual([1, 0]);
+  });
+
   it("sorts by any column", () => {
     const rows = breakdown(catalog, "stage");
     const by = (key: string, descending: boolean) =>
@@ -396,6 +405,13 @@ describe("a log source", () => {
     expect(sourceImpact(catalogWithLogs, "sentinel:DnsLogs")!.threats).toEqual(
       [],
     );
+  });
+
+  it("has the signals that name it, in whatever case they write it", () => {
+    const named = makeCoverageLibrary({
+      unknown_signal_sources: [{ name: "dnslogs", objectives: [] }],
+    });
+    expect(sourceImpact(named, ":dnslogs")!.signals).toEqual([SECOND_SIGNAL]);
   });
 
   it("serves the tactics of its rules", () => {

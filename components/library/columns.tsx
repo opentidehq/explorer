@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PlatformLogo } from "@/components/platform-logo";
-import type { Catalog } from "@/lib/explorer/catalog";
+import { nameOf, type Catalog } from "@/lib/explorer/catalog";
 import type { LibraryRow } from "@/lib/explorer/library";
 import type { LibraryView, SortKey } from "@/lib/explorer/route";
 import { resolveObjectTechniques } from "@/lib/graph/attack-mapping";
@@ -154,9 +154,9 @@ const objective: Column = {
   label: "Objective",
   track: "minmax(0, 0.7fr)",
   from: 760,
-  cell: ({ summary }, { graph, summaries }) => {
-    const id = signalObjective(graph, summary.uuid);
-    return id ? several([summaries.get(id)?.name ?? id]) : null;
+  cell: ({ summary }, catalog) => {
+    const id = signalObjective(catalog.graph, summary.uuid);
+    return id ? several([nameOf(catalog, id)]) : null;
   },
 };
 

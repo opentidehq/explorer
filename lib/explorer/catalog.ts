@@ -5,21 +5,14 @@ import {
   resolveObjectTechniques,
   type AttackCoverage,
 } from "@/lib/graph/attack-mapping";
-import { getThreatKillchain } from "@/lib/graph/killchain";
-import { threatsWithRules } from "@/lib/opentide/coverage";
 import { enrichBundle } from "@/lib/opentide/enrich-bundle";
-import {
-  createGraphContext,
-  childs,
-  type GraphContext,
-} from "@/lib/opentide/graph";
+import { createGraphContext, type GraphContext } from "@/lib/opentide/graph";
 import {
   buildFacts,
   killChainSteps,
   type ObjectFacts,
 } from "@/lib/explorer/facts";
 import { encodePath } from "@/lib/opentide/safe-href";
-import { platformId, platformLabel } from "@/lib/opentide/platforms";
 import {
   OBJECT_TYPES,
   type BundleObjectSummary,
@@ -46,7 +39,7 @@ import {
 
 /**
  * Everything the explorer derives once from the bundle and vocabulary. `corpus`, `search`,
- * `tokens`, `facts` and `overview` are built when first read, so opening the explorer does not
+ * `tokens`, `facts` and `attack` are built when first read, so opening the explorer does not
  * wait for all of them.
  */
 export interface Catalog {
@@ -61,29 +54,10 @@ export interface Catalog {
   facts: ReadonlyMap<string, ObjectFacts>;
   /** Summaries per type, by name. */
   byType: Record<ObjectType, BundleObjectSummary[]>;
-  overview: CatalogOverview;
-  /** The corpus's visibility export, when it published one; without it the Visibility view shows only what the signals need. */
-  visibility: VisibilityExport | null;
-}
-
-export interface CatalogOverview {
-  counts: Record<ObjectType, number>;
-  /** Threats an objective names. */
-  coveredThreats: number;
-  /** Threats with a rule on an objective that names them; partial cover does not count. */
-  threatsWithRules: number;
   /** ATT&CK coverage per matrix the library touches, the fullest first. */
   attack: AttackCoverage[];
-  /** Platforms rules deploy to: `name` is the identifier, `label` the product. */
-  platforms: Array<{
-    name: string;
-    label: string;
-    rules: number;
-    production: number;
-  }>;
-  killchain: Array<{ stage: string; count: number }>;
-  chainingLinks: number;
-  mostChained: Array<{ id: string; name: string; degree: number }>;
+  /** The corpus's visibility export, when it published one; without it the Visibility view shows only what the signals need. */
+  visibility: VisibilityExport | null;
 }
 
 function emptyByType<T>(make: () => T): Record<ObjectType, T> {
@@ -92,69 +66,6 @@ function emptyByType<T>(make: () => T): Record<ObjectType, T> {
     objective: make(),
     signal: make(),
     rule: make(),
-  };
-}
-
-function buildOverview(
-  bundle: ExplorerBundle,
-  graph: GraphContext,
-  corpus: CorpusGraph,
-  vocab: VocabIndex,
-  byType: Record<ObjectType, BundleObjectSummary[]>,
-): CatalogOverview {
-  const counts = emptyByType(() => 0);
-  for (const type of OBJECT_TYPES) counts[type] = byType[type].length;
-
-  let coveredThreats = 0;
-  const killchain = new Map<string, number>();
-  for (const threat of byType.threat) {
-    if (childs(graph, threat.uuid).length) coveredThreats += 1;
-    const stage = getThreatKillchain(bundle.flatIndex[threat.uuid]);
-    if (stage) killchain.set(stage, (killchain.get(stage) ?? 0) + 1);
-  }
-
-  const platforms = new Map<string, { rules: number; production: number }>();
-  for (const deployments of Object.values(
-    bundle.stagingIndex?.deployments ?? {},
-  )) {
-    for (const [name, status] of Object.entries(deployments)) {
-      const platform = platformId(name);
-      const entry = platforms.get(platform) ?? { rules: 0, production: 0 };
-      entry.rules += 1;
-      if (status.toUpperCase() === "PRODUCTION") entry.production += 1;
-      platforms.set(platform, entry);
-    }
-  }
-
-  let chainingLinks = 0;
-  const degree = new Map<string, number>();
-  for (const edge of corpus.edges) {
-    if (edge.kind !== "chaining") continue;
-    chainingLinks += 1;
-    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
-    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
-  }
-
-  return {
-    counts,
-    coveredThreats,
-    threatsWithRules: threatsWithRules(graph).size,
-    attack: attackCoverage(graph, bundle.summaries, vocab),
-    platforms: [...platforms.entries()]
-      .map(([name, value]) => ({ name, label: platformLabel(name), ...value }))
-      .toSorted((a, b) => b.rules - a.rules || a.name.localeCompare(b.name)),
-    killchain: [...killchain.entries()]
-      .map(([stage, count]) => ({ stage, count }))
-      .toSorted((a, b) => b.count - a.count || a.stage.localeCompare(b.stage)),
-    chainingLinks,
-    mostChained: [...degree.entries()]
-      .map(([id, value]) => ({
-        id,
-        name: corpus.nodeById.get(id)?.label ?? id,
-        degree: value,
-      }))
-      .toSorted((a, b) => b.degree - a.degree || a.name.localeCompare(b.name))
-      .slice(0, 5),
   };
 }
 
@@ -204,9 +115,7 @@ export function buildCatalog(
       vocab,
     ),
   );
-  const overview = once(() =>
-    buildOverview(bundle, graph, corpus(), vocab, byType),
-  );
+  const attack = once(() => attackCoverage(graph, bundle.summaries, vocab));
 
   return {
     bundle,
@@ -226,11 +135,19 @@ export function buildCatalog(
     },
     summaries: new Map(bundle.summaries.map((s) => [s.uuid, s])),
     byType,
-    get overview() {
-      return overview();
+    get attack() {
+      return attack();
     },
     visibility,
   };
+}
+
+/** An object's name, or its id where the library has none for it. */
+export function nameOf(
+  { summaries }: Pick<Catalog, "summaries">,
+  id: string,
+): string {
+  return summaries.get(id)?.name || id;
 }
 
 /** ATT&CK technique display name from the vocabulary, or the id. */
