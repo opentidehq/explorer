@@ -216,7 +216,7 @@ describe("attack paths", () => {
     await drawing("Attack paths from t1 to t4");
     // One of the two goes past the rule.
     const words = await inWords("The paths in words");
-    expect(words.textContent).toContain("1 are caught by a rule, 1 are not");
+    expect(words.textContent).toContain("1 is caught by a rule, 1 is not");
     await tap(screen.getByRole("button", { name: "Swap the two" }));
     expect(
       screen.getByText("No attack path leads from t4 to t1."),

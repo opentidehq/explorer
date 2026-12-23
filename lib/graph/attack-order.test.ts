@@ -145,6 +145,9 @@ describe("counting paths", () => {
         expect(counts.openThrough(id)).toBe(
           open.filter((path) => path.includes(id)).length,
         );
+        expect(counts.firstCaughtAt(id)).toBe(
+          paths.filter((path) => path.find(caught) === id).length,
+        );
       }
       const joins = (path: string[], { source, target }: Step) =>
         path.some((id, i) => id === source && path[i + 1] === target);
@@ -152,6 +155,12 @@ describe("counting paths", () => {
         for (const target of targets) {
           expect(counts.isOpen({ source, target })).toBe(
             open.some((path) => joins(path, { source, target })),
+          );
+          expect(counts.isCatch({ source, target })).toBe(
+            paths.some(
+              (path) =>
+                joins(path, { source, target }) && path.find(caught) === target,
+            ),
           );
         }
       }

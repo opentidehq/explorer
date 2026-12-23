@@ -198,8 +198,12 @@ export interface PathCounts {
   through: (id: string) => number;
   /** Open paths through a threat: what a rule for it would catch that nothing does now. */
   openThrough: (id: string) => number;
+  /** Paths that are caught at a threat and not before it. */
+  firstCaughtAt: (id: string) => number;
   /** Whether a step is part of a path nothing catches. */
   isOpen: (step: Step) => boolean;
+  /** Whether a path that nothing has caught so far is caught by this step. */
+  isCatch: (step: Step) => boolean;
 }
 
 /** The number of ways to each threat from a start, or from each to an end. */
@@ -251,8 +255,16 @@ export function countPaths(
     open: sum(openFrom),
     through: (id) => waysAt(to, from, id),
     openThrough: (id) => waysAt(openTo, openFrom, id),
+    firstCaughtAt(id) {
+      if (!caught(id)) return 0;
+      const early = previousOf(order, id);
+      const uncaught = early.reduce((n, at) => n + openTo.get(at)!, 0);
+      const there = early.length ? uncaught : 1;
+      return there && there * from.get(id)!;
+    },
     isOpen: ({ source, target }) =>
       waysAt(openTo, openFrom, source, target) > 0,
+    isCatch: ({ source, target }) => caught(target) && openTo.get(source)! > 0,
   };
 }
 

@@ -154,7 +154,7 @@ export function PathsView({
   const room = useRoom(host);
   const [focused, setFocused] = useState<string | null>(null);
   const [pointed, setPointed] = useState<Pointed | null>(null);
-  const { at, to, order, counts, followed, caught } = paths;
+  const { at, to, order, counts, followed } = paths;
 
   const map = useMemo(
     () => pathMap(order, at, to, MOST_DRAWN, followed?.ids),
@@ -238,7 +238,7 @@ export function PathsView({
         const link = orderLink(catalog, source, target, view.hide);
         const look: Stroke = counts.isOpen(step)
           ? OPEN_STROKE
-          : caught(target)
+          : counts.isCatch(step)
             ? CAUGHT
             : PASSED;
         const via = layout.via.get(id);
@@ -270,18 +270,7 @@ export function PathsView({
         };
       }),
     ];
-  }, [
-    map,
-    layout,
-    counts,
-    caught,
-    catalog,
-    view.hide,
-    on,
-    onLink,
-    highlight,
-    steps,
-  ]);
+  }, [map, layout, counts, catalog, view.hide, on, onLink, highlight, steps]);
 
   const lit = useMemo(() => {
     if (onLink) return new Set(onLink.split("|"));
@@ -342,12 +331,14 @@ export function PathsView({
             }
             const through = counts.through(target.node);
             const open = counts.openThrough(target.node);
+            const first = counts.firstCaughtAt(target.node);
             return (
               <ObjectNote id={target.node}>
                 <p className="gr-facts">
                   On {countLabel(through)} of these {countLabel(counts.total)}{" "}
                   paths
                   {open > 0 ? `, ${countLabel(open)} of them not caught` : ""}
+                  {first > 0 ? `, ${countLabel(first)} first caught here` : ""}
                 </p>
               </ObjectNote>
             );
@@ -359,7 +350,7 @@ export function PathsView({
               view={view}
               centre={id === at || id === to}
               current={id === selected}
-              caught={caught(id)}
+              caught={counts.firstCaughtAt(id) > 0}
               onPick={onPick}
             />
           )}

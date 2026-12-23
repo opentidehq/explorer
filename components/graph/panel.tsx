@@ -103,6 +103,9 @@ function catcher(view: GraphView): string {
   return view.caught === "rule" ? "a rule" : "an objective";
 }
 
+const areCaught = (paths: number) =>
+  `${countLabel(paths)} ${paths === 1 ? "is" : "are"}`;
+
 /** Where rules would catch most of what nothing catches, one after the other. */
 function BestPlaces({
   view,
@@ -133,8 +136,8 @@ function BestPlaces({
   return (
     <Section title={`Where ${catcher(view)} would catch most`}>
       <p className="gr-why">
-        Of the {countLabel(open)} paths that nothing catches now. Each line
-        counts on the ones above it.
+        Of the {countLabel(open)} path{open === 1 ? "" : "s"} that nothing
+        catches now. Each line counts on the ones above it.
       </p>
       <ol className="gr-list">
         {places.map(({ id, adds, leaves }) => (
@@ -458,7 +461,7 @@ export function PathsPanel({
             ? `All of them are caught by ${catcher(view)}.`
             : caught === 0
               ? `Nothing catches them: no threat on them has ${catcher(view)}.`
-              : `${countLabel(caught)} are caught by ${catcher(view)}, ${countLabel(counts.open)} are not.`}{" "}
+              : `${areCaught(caught)} caught by ${catcher(view)}, ${areCaught(counts.open)} not.`}{" "}
           {to || !counts.openThrough(at)
             ? null
             : `One for ${nameOf(catalog, at)} itself would catch all of these.`}

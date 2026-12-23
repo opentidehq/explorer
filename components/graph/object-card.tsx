@@ -86,7 +86,7 @@ export function ObjectCard({
   centre?: boolean;
   /** Open beside the graph. */
   current?: boolean;
-  /** An attack that comes here is caught. */
+  /** A path that nothing has caught before is caught here. */
   caught?: boolean;
   /** How it is linked, for a screen reader: `precedes Valid Credentials`. */
   says?: string;
