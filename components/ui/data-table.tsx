@@ -214,7 +214,6 @@ export function DataTable<Row>({
               };
               return heading ? (
                 <div key={rowKey(item)} {...props} className="wv-group">
-                      control in the cell takes it */}
                   <div role="cell" aria-colspan={columns.length}>
                     {heading}
                   </div>
