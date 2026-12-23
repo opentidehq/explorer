@@ -516,6 +516,28 @@ describe("links", () => {
     expect(after).toBeGreaterThan(before);
   });
 
+  it("says once what every link of a step says", async () => {
+    const chaining = [PRECURSOR_ID, FOLLOW_UP_ID].map((vector, i) => ({
+      relation: "sequence::preceeds",
+      vector,
+      description: i
+        ? "It needs a\nvalid account."
+        : "It needs a valid account.",
+    }));
+    open(THREAT_ID, {
+      search: "?tab=links",
+      bundle: withThreatChain(),
+      edit: (bundle) => {
+        for (const id of [PRECURSOR_ID, FOLLOW_UP_ID, THREAT_ID]) {
+          (bundle.flatIndex[id]!["threat"] as ObjectBody)["chaining"] =
+            id === THREAT_ID ? chaining : [];
+        }
+      },
+    });
+    await act(async () => {});
+    expect(screen.getAllByText("It needs a valid account.")).toHaveLength(1);
+  });
+
   it("says that partial cover is partial", () => {
     const BORROWER = "fb62e879-0000-4000-8000-000000000001";
     open(BORROWER, {

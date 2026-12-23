@@ -8,12 +8,11 @@ const ROWS = 12;
 
 /** What every link of a step says alike, to be read once: a threat's one note on its chain. */
 function sharedDescription({ cards }: ChainStep): string | null {
-  const [first, ...rest] = cards;
-  return first?.description &&
-    rest.length &&
-    rest.every(({ description }) => description === first.description)
-    ? first.description
-    : null;
+  // The same words, wrapped at other columns in other files, are still the same.
+  const texts = new Set(
+    cards.map(({ description }) => description?.replace(/\s+/g, " ").trim()),
+  );
+  return cards.length > 1 && texts.size === 1 ? ([...texts][0] ?? null) : null;
 }
 
 /**
