@@ -1,4 +1,5 @@
 import type { Catalog } from "@/lib/explorer/catalog";
+import { hasVisibility } from "@/lib/explorer/coverage-data";
 import { detectionOf, type Detection } from "@/lib/explorer/detection";
 import {
   LIBRARY,
@@ -124,7 +125,7 @@ function commands(catalog: Catalog): PaletteEntry[] {
     go("graph", "Graph", { view: viewNamed("graph") }),
     go("attack", "ATT&CK", { view: viewNamed("attack"), open: null }),
     go("coverage", "Coverage", { view: viewNamed("coverage"), open: null }),
-    ...(catalog.visibility
+    ...(hasVisibility(catalog)
       ? [
           go("visibility", "Visibility", {
             view: viewNamed("visibility"),

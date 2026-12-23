@@ -1,14 +1,9 @@
 import {
   objectiveRules,
-  ruleCoverage,
+  signalRules,
   threatsWithRules,
 } from "@/lib/opentide/coverage";
-import {
-  childs,
-  getType,
-  signalObjective,
-  type GraphContext,
-} from "@/lib/opentide/graph";
+import { childs, getType, type GraphContext } from "@/lib/opentide/graph";
 
 /**
  * How far detection gets for an object: `none`, an `objective` that says what to look for, or
@@ -35,15 +30,8 @@ export function detectingRules(
       ];
     case "objective":
       return objectiveRules(graph, id).direct;
-    case "signal": {
-      // A rule that names one signal of the objective covers that signal alone.
-      const objective = signalObjective(graph, id);
-      const rules = objective ? objectiveRules(graph, objective).direct : [];
-      return rules.filter((rule) => {
-        const scope = ruleCoverage(graph, rule)?.scope;
-        return !scope || scope === id;
-      });
-    }
+    case "signal":
+      return signalRules(graph, id);
     case "rule":
       return [id];
     default:

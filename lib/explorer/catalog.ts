@@ -62,7 +62,7 @@ export interface Catalog {
   /** Summaries per type, by name. */
   byType: Record<ObjectType, BundleObjectSummary[]>;
   overview: CatalogOverview;
-  /** The corpus's visibility export, when it published one; null hides the Visibility view. */
+  /** The corpus's visibility export, when it published one; without it the Visibility view shows only what the signals need. */
   visibility: VisibilityExport | null;
 }
 

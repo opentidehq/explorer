@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ATTACK,
+  COVERAGE,
   hrefFor,
   LIBRARY,
   openObject,
   parseRoute,
   searchView,
+  VISIBILITY,
   type Route,
 } from "@/lib/explorer/route";
 
@@ -44,16 +47,60 @@ describe("hrefFor and parseRoute", () => {
     [
       "/attack/?technique=T1003.001&matrix=ics",
       {
-        view: { page: "attack", matrix: "ics" },
+        view: { ...ATTACK, matrix: "ics" },
         open: { kind: "technique", id: "T1003.001" },
       },
     ],
     [
       "/visibility/?source=sentinel%3ASecurityEvent",
       {
-        view: { page: "visibility" },
+        view: VISIBILITY,
         open: { kind: "source", key: "sentinel:SecurityEvent" },
       },
+    ],
+    [
+      "/attack/?as=list&show=gaps&q=shell&tactic=execution&colour=threats&platform=splunk&actor=APT29&actor=APT28",
+      {
+        view: {
+          ...ATTACK,
+          layout: "list",
+          show: "gaps",
+          text: "shell",
+          tactic: "execution",
+          colour: "threats",
+          platform: "splunk",
+          actors: ["APT29", "APT28"],
+        },
+        open: null,
+      },
+    ],
+    [
+      "/coverage/?list=none+tactic%3AExecution&by=actor&across=stage&sort=-threats",
+      {
+        view: {
+          ...COVERAGE,
+          by: "actor",
+          across: "stage",
+          sort: { key: "threats", descending: true },
+        },
+        open: { kind: "list", key: "none tactic:Execution" },
+      },
+    ],
+    [
+      "/coverage/?part=next&off=chain%2Cdata&show=none",
+      {
+        view: {
+          ...COVERAGE,
+          part: "next",
+          off: ["chain", "data"],
+          show: "none",
+        },
+        open: null,
+      },
+    ],
+    [
+      "/visibility/?part=signals",
+      { view: { page: "visibility", part: "signals" }, open: null },
     ],
     [
       "/checks/?code=tide-schema",
@@ -100,6 +147,9 @@ describe("hrefFor and parseRoute", () => {
   });
 
   it("reads a value it does not know as the default", () => {
+    expect(
+      parse("/coverage/?part=luck&by=stage&across=stage&off=mood").view,
+    ).toEqual(COVERAGE);
     expect(parse("/?show=dragon&as=3d&by=mood&sort=-luck")).toEqual({
       view: LIBRARY,
       open: null,

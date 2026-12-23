@@ -3,7 +3,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { enrichBundle } from "./enrich-bundle";
-import { objectiveRules, ruleCoverage, threatsWithRules } from "./coverage";
+import {
+  objectiveRules,
+  ruleCoverage,
+  signalRules,
+  threatsWithRules,
+} from "./coverage";
 import {
   childs,
   createGraphContext,
@@ -139,6 +144,12 @@ describe("signal reuse", () => {
     expect(threatsWithRules(ctx)).toEqual(new Set(["t1"]));
   });
 
+  it("counts a rule for every signal its objective uses", () => {
+    expect(signalRules(ctx, "s1")).toEqual(["r1"]);
+    expect(signalRules(ctx, "s2")).toEqual(["r1", "r2"]);
+    expect(signalRules(ctx, "s3")).toEqual([]);
+  });
+
   it("covers nothing for a rule whose model dangles", () => {
     expect(ruleCoverage(contextOf([rule("r", "gone")]), "r")).toBeNull();
     expect(ruleCoverage(ctx, "o1")).toBeNull();
@@ -149,6 +160,7 @@ const SPECS = process.env.SPECIFICATIONS_REPO_ROOT;
 
 interface Expected {
   effective_signals: Record<string, string[]>;
+  implements?: Record<string, string[]>;
   coverage?: Record<
     string,
     {
@@ -199,6 +211,16 @@ describe.skipIf(!SPECS)("the RFC 0011 fixtures", () => {
       expect({ id, signals: signalsOf(ctx, id) }).toEqual({
         id,
         signals: want,
+      });
+    }
+  });
+
+  it("the rules that implement a signal", () => {
+    const ctx = workspace("valid");
+    for (const [id, want] of Object.entries(expected("valid").implements!)) {
+      expect({ id, rules: signalRules(ctx, id).toSorted() }).toEqual({
+        id,
+        rules: want,
       });
     }
   });
