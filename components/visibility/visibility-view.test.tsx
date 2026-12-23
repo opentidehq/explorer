@@ -7,6 +7,7 @@ import {
 import { SourcePane } from "@/components/visibility/source-pane";
 import { VisibilityView } from "@/components/visibility/visibility-view";
 import { buildCatalog } from "@/lib/explorer/catalog";
+import { makeCoverageLibrary } from "@/lib/explorer/coverage-fixtures";
 import { hrefFor } from "@/lib/explorer/route";
 import {
   makeGraphFixtureBundle,
@@ -32,7 +33,7 @@ function Window() {
   const sequence = useExplorer((s) => s.sequence);
   return (
     <>
-      {view.page === "visibility" ? <VisibilityView /> : null}
+      {view.page === "visibility" ? <VisibilityView view={view} /> : null}
       {open?.kind === "source" ? (
         <aside aria-label="Details">
           <SourcePane key={open.key} sourceKey={open.key} />
@@ -79,7 +80,7 @@ describe("VisibilityView", () => {
       "Contoso_Audit_CL",
     ]);
     expect(screen.getAllByRole("row")[1]!.textContent).toBe(
-      "SigninLogsMicrosoft SentinelNot declared–100",
+      "SigninLogsMicrosoft SentinelNot declared–101110",
     );
     expect(screen.getByText("TLP:AMBER")).toBeTruthy();
   });
@@ -213,5 +214,39 @@ describe("SourcePane", () => {
   it("answers for a log source of no such name", () => {
     show({}, "/visibility/?source=sentinel:Gone");
     expect(pane().textContent).toContain("Nothing in this library declares");
+  });
+});
+
+function openWithout(address: string) {
+  window.history.replaceState(null, "", address);
+  render(
+    <ExplorerProvider catalog={makeCoverageLibrary()}>
+      <Window />
+    </ExplorerProvider>,
+  );
+}
+const rows = (name: string) =>
+  within(screen.getByRole("table", { name })).getAllByRole("row").slice(1);
+
+describe("without an export", () => {
+  it("shows what the signals need, the least covered first", () => {
+    openWithout("/visibility/?part=signals");
+    const all = rows("What signals need");
+    expect(all).toHaveLength(5);
+    expect(all.map((row) => row.textContent).join("\n")).toContain(
+      "Process events",
+    );
+  });
+
+  it("shows the undetected threats by whether their data is there", () => {
+    openWithout("/visibility/?part=threats");
+    expect(
+      rows("Undetected threats and their data").map(
+        (row) => within(row).getAllByRole("link")[0]!.textContent,
+      ),
+    ).toEqual(["Charlie", "Foxtrot"]);
+    expect(
+      screen.getByRole("link", { name: "2 more have no signal" }),
+    ).toBeTruthy();
   });
 });

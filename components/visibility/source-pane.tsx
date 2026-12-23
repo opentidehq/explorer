@@ -1,34 +1,36 @@
 "use client";
 
-import { useCatalog } from "@/components/shell/explorer-state";
+import { RouteLink, useCatalog } from "@/components/shell/explorer-state";
 import { SystemName } from "@/components/visibility/visibility-view";
 import { TlpBadge } from "@/components/visibility/tlp-badge";
 import { ObjectRows, PaneHead } from "@/components/ui/pane-parts";
 import { plural } from "@/components/ui/plural";
-import { platformLabel } from "@/lib/opentide/platforms";
+import { techniqueName } from "@/lib/explorer/catalog";
 import {
-  telemetryRows,
-  type TelemetryRow,
-  type VisibilityColumn,
-  type VisibilityExport,
+  sourceImpact,
+  type SourceImpact,
+} from "@/lib/explorer/coverage-sources";
+import { platformLabel } from "@/lib/opentide/platforms";
+import type {
+  TelemetryRow,
+  VisibilityColumn,
+  VisibilityExport,
 } from "@/lib/opentide/visibility";
 
 /** One log source: what depends on it, and what the export says of it. */
 export function SourcePane({ sourceKey }: { sourceKey: string }) {
-  const { visibility } = useCatalog();
-  const row =
-    visibility &&
-    telemetryRows(visibility).find(({ key }) => key === sourceKey);
+  const catalog = useCatalog();
+  const impact = sourceImpact(catalog, sourceKey);
   return (
     <article className="vp">
       <PaneHead
         kind="Log source"
-        title={row ? row.name : sourceKey.replace(/^[^:]*:/, "")}
+        title={impact ? impact.row.name : sourceKey.replace(/^[^:]*:/, "")}
         mono
       />
       <div className="vp-body">
-        {row ? (
-          <Source row={row} visibility={visibility} />
+        {impact ? (
+          <Source impact={impact} visibility={catalog.visibility} />
         ) : (
           <p>
             Nothing in this library declares or reads a log source of this name.
@@ -40,16 +42,18 @@ export function SourcePane({ sourceKey }: { sourceKey: string }) {
 }
 
 function Source({
-  row,
+  impact,
   visibility,
 }: {
-  row: TelemetryRow;
-  visibility: VisibilityExport;
+  impact: SourceImpact;
+  visibility: VisibilityExport | null;
 }) {
+  const { row, threats, blind, waiting, techniques } = impact;
   const { source, status, system } = row;
+  const dark = new Set(blind);
   /** Where in each rule its query is, as the export writes it. */
   const fields = new Map<string, string[]>();
-  for (const read of visibility.reads) {
+  for (const read of visibility?.reads ?? []) {
     if (read.name !== row.name || read.system !== system || !read.field_path) {
       continue;
     }
@@ -71,6 +75,7 @@ function Source({
       <p className="tel-verdict" data-status={status}>
         {verdict(row)}
       </p>
+      <Consequence impact={impact} />
       {source?.description ? (
         <p className="vp-prose">{source.description}</p>
       ) : null}
@@ -87,35 +92,88 @@ function Source({
             <dd>{source.tenants.join(", ")}</dd>
           </div>
         ) : null}
-        <div>
-          <dt>Sharing</dt>
-          <dd>
-            <TlpBadge tlp={visibility.tlp} />
-          </dd>
-        </div>
+        {visibility ? (
+          <div>
+            <dt>Sharing</dt>
+            <dd>
+              <TlpBadge tlp={visibility.tlp} />
+            </dd>
+          </div>
+        ) : null}
       </dl>
       <ObjectRows
         title="Rules whose queries read it"
         ids={readers}
         none={
-          visibility.reads_unavailable
+          visibility?.reads_unavailable
             ? "Not known: the export has no reads."
             : "None."
         }
         detail={fieldOf}
       />
       <ObjectRows title="Rules through a signal that names it" ids={bySignal} />
-      <ObjectRows title="Signals that name it" ids={row.signals} />
+      <ObjectRows title="Signals that name it" ids={impact.signals} />
       <ObjectRows
         title={
           status === "named"
             ? "Objectives whose signals name it"
             : "Objectives that need it"
         }
-        ids={row.objectives}
+        ids={impact.objectives}
       />
+      <ObjectRows
+        title="Threats its rules detect"
+        ids={threats.toSorted(
+          (a, b) => Number(dark.has(b)) - Number(dark.has(a)),
+        )}
+        detail={(id) => (dark.has(id) ? LEFT_BLIND : null)}
+      />
+      <ObjectRows title="Threats waiting for a rule on it" ids={waiting} />
+      <Techniques ids={techniques} />
       {source ? <Columns columns={source.columns} /> : null}
     </>
+  );
+}
+
+const LEFT_BLIND = <span className="tel-warn">left blind</span>;
+
+/** What is lost with it, in one sentence. */
+function Consequence({
+  impact: { rules, threats, blind },
+}: {
+  impact: SourceImpact;
+}) {
+  if (!rules.length) return null;
+  return (
+    <p>
+      If it stops, {plural(rules.length, "rule goes", "rules go")} blind
+      {threats.length
+        ? blind.length
+          ? ` and ${plural(blind.length, "threat has", "threats have")} no other rule.`
+          : ", and every threat they detect still has another rule."
+        : "."}
+    </p>
+  );
+}
+
+function Techniques({ ids }: { ids: readonly string[] }) {
+  const { vocab } = useCatalog();
+  if (!ids.length) return null;
+  return (
+    <section className="vp-section">
+      <h2>
+        Techniques its rules look for <span className="n">{ids.length}</span>
+      </h2>
+      <ul className="vp-rows">
+        {ids.toSorted().map((id) => (
+          <li key={id}>
+            <RouteLink open={{ kind: "technique", id }}>
+              <code>{id}</code> {techniqueName(vocab, id)}
+            </RouteLink>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
