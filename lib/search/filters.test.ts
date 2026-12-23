@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   activeFilterCount,
+  clausesOf,
   hasClause,
   parseFilterTokens,
   toggleClause,
   uuidClauses,
   withUuids,
+  withoutField,
   withoutFreeText,
   withReach,
 } from "@/lib/search/filters";
@@ -27,7 +29,7 @@ describe("parseFilterTokens", () => {
   it("reads words like chain, neighbours and staging as text", () => {
     const filters = parseFilterTokens("supply chain staging match-only");
     expect(filters.query).toBe("supply chain staging match-only");
-    expect(filters.relationMode).toBe("include-neighbors");
+    expect(filters.relationMode).toBe("match-only");
     expect(filters.stagingOnly).toBe(false);
   });
 
@@ -70,7 +72,7 @@ describe("parseFilterTokens", () => {
     expect(filters.types).toEqual([]);
     expect(filters.exclude.types).toEqual([]);
     expect(filters.stagingOnly || filters.productionOnly).toBe(false);
-    expect(filters.relationMode).toBe("include-neighbors");
+    expect(filters.relationMode).toBe("match-only");
     expect(filters.query).toBe("type:rules deploy:prod reach:far type!=x");
   });
 
@@ -144,15 +146,51 @@ describe("parseFilterTokens", () => {
   });
 });
 
+describe("the library's own fields", () => {
+  it("reads each under its name and its aliases", () => {
+    const filters = parseFilterTokens(
+      'detection:NONE killchain:Persistence tactic:"Initial Access" surface:OS::Windows priority:High severity!=Low',
+    );
+    expect(filters).toMatchObject({
+      query: "",
+      detections: ["none"],
+      stages: ["Persistence"],
+      tactics: ["Initial Access"],
+      surfaces: ["OS::Windows"],
+      criticalities: ["High"],
+    });
+    expect(filters.exclude.criticalities).toEqual(["Low"]);
+    expect(activeFilterCount(filters)).toBe(6);
+  });
+
+  it("leaves a detection there is no such thing as in the text", () => {
+    const filters = parseFilterTokens("detection:maybe");
+    expect(filters.detections).toEqual([]);
+    expect(filters.query).toBe("detection:maybe");
+  });
+
+  it("reads and takes out the clauses of one field", () => {
+    const query = "stage:Impact detection:none stage!=Delivery x";
+    expect(clausesOf(query, "killchain")).toEqual([
+      { value: "Impact", op: ":" },
+      { value: "Delivery", op: "!=" },
+    ]);
+    expect(withoutField(query, "stage")).toBe("detection:none x");
+    expect(withoutField("stage:Impact OR detection:none", "stage")).toBe(
+      "detection:none",
+    );
+  });
+});
+
 describe("withReach", () => {
   it("replaces the reach clause and keeps every word", () => {
     expect(withReach("indicator match", "include-chain")).toBe(
       "indicator match reach:chains",
     );
-    expect(withReach("indicator match reach:chains", "match-only")).toBe(
-      "indicator match reach:matches",
+    expect(withReach("indicator match", "include-neighbors")).toBe(
+      "indicator match reach:neighbours",
     );
-    expect(withReach("x relation:chain", "include-neighbors")).toBe("x");
+    expect(withReach("x relation:chain", "match-only")).toBe("x");
   });
 });
 

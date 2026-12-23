@@ -5,7 +5,10 @@ import {
   enterTakes,
   getTokenSuggestions,
 } from "@/lib/search/token-autocomplete";
-import { buildTokenVocabulary } from "@/lib/search/token-catalog";
+import {
+  buildTokenVocabulary,
+  enrichTokenVocabulary,
+} from "@/lib/search/token-catalog";
 import { getQueryParseState } from "@/lib/search/token-grammar";
 import type { ExplorerBundle } from "@/lib/opentide/types";
 
@@ -226,6 +229,69 @@ describe("applySuggestion", () => {
   });
 });
 
+describe("clauses for a word", () => {
+  const facts = {
+    detection: "none" as const,
+    stages: ["Persistence", "Delivery"],
+    tactics: ["Persistence"],
+    surfaces: ["Cloud::Azure::Compute", "OS::Windows"],
+    criticality: "High",
+    actors: ["APT29"],
+    platforms: [],
+  };
+  const known = enrichTokenVocabulary(
+    buildTokenVocabulary(miniBundle, [facts], ["Delivery", "Persistence"]),
+    {
+      actors: { APT29: { name: "[Enterprise] APT29", aliases: ["Cozy Bear"] } },
+    },
+  );
+  const clauses = (word: string) =>
+    getTokenSuggestions(word, word.length, known)
+      .suggestions.filter(({ kind }) => kind === "clause")
+      .map(({ insert }) => insert);
+
+  it("offers what the word names, the closest first", () => {
+    expect(clauses("azure")).toEqual([
+      "surface:Cloud::Azure",
+      "surface:Cloud::Azure::Compute",
+    ]);
+    expect(clauses("persis")).toEqual([
+      "stage:Persistence",
+      "tactic:Persistence",
+    ]);
+    expect(clauses("cozy")).toEqual(["actor:APT29"]);
+    // Two letters are in too many names to mean one of them.
+    expect(clauses("ap")).toEqual([]);
+  });
+
+  it("puts the clause in the word's place", () => {
+    const { context, suggestions } = getTokenSuggestions("x apt29", 7, known);
+    expect(
+      applySuggestion(
+        "x apt29",
+        context,
+        suggestions.find(({ kind }) => kind === "clause")!,
+      ),
+    ).toEqual({ next: "x actor:APT29 ", cursor: 14 });
+  });
+
+  it("offers a field's values in their own order, and paths with those above", () => {
+    const values = (field: string) =>
+      getTokenSuggestions(`${field}:`, field.length + 1, known).suggestions.map(
+        ({ label }) => label,
+      );
+    expect(values("stage")).toEqual(["Delivery", "Persistence"]);
+    expect(values("surface")).toEqual([
+      "Cloud",
+      "Cloud::Azure",
+      "Cloud::Azure::Compute",
+      "OS",
+      "OS::Windows",
+    ]);
+    expect(values("detection")).toEqual(["none", "objective", "rule"]);
+  });
+});
+
 describe("enterTakes", () => {
   it("leaves a typed field name as text unless the operator was picked", () => {
     const { suggestions } = getTokenSuggestions("attack", 6, vocab);
@@ -235,10 +301,10 @@ describe("enterTakes", () => {
     expect(enterTakes(operator, true)).toBe(true);
   });
 
-  it("takes fields and values without browsing", () => {
+  it("finishes a value without browsing, and leaves a word a word", () => {
     const field = getTokenSuggestions("plat", 4, vocab).suggestions[0]!;
     const value = getTokenSuggestions("type:r", 6, vocab).suggestions[0]!;
-    expect(enterTakes(field, false)).toBe(true);
+    expect(enterTakes(field, false)).toBe(false);
     expect(enterTakes(value, false)).toBe(true);
   });
 });
@@ -261,7 +327,7 @@ describe("parseFilterTokens AND/OR", () => {
     const filters = parseFilterTokens("type:rule platform:sentinel neighbors");
     expect(filters.types).toContain("rule");
     expect(filters.platforms).toContain("sentinel");
-    expect(filters.relationMode).toBe("include-neighbors");
+    expect(filters.relationMode).toBe("match-only");
     expect(filters.query).toBe("neighbors");
   });
 });

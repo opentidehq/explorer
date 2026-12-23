@@ -40,10 +40,15 @@ export function isJoiner(token: string): token is "AND" | "OR" {
 /** The fields of a clause, each with the other names it goes by. */
 export const FIELD_ALIASES = {
   type: [],
-  platform: [],
-  status: [],
+  detection: ["detected"],
+  stage: ["killchain", "step"],
   technique: ["attack", "att&ck"],
+  tactic: [],
   actor: [],
+  surface: [],
+  platform: [],
+  criticality: ["priority", "severity"],
+  status: [],
   uuid: [],
   schema: [],
   tlp: [],

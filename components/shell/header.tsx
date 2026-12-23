@@ -5,12 +5,11 @@ import {
   RouteLink,
   useCatalog,
   useExplorer,
-  useExplorerActions,
 } from "@/components/shell/explorer-state";
-import { Mark, SearchIcon } from "@/components/shell/icons";
+import { Mark } from "@/components/shell/icons";
 import { navItems } from "@/components/shell/nav";
+import { SearchBox } from "@/components/shell/search-box";
 import { NARROW, useMedia } from "@/components/shell/use-media";
-import { useModKey } from "@/components/shell/use-mod-key";
 import { LIBRARY } from "@/lib/explorer/route";
 
 /**
@@ -42,23 +41,6 @@ export function ViewLinks({ className }: { className: string }) {
   );
 }
 
-function Find() {
-  const { setOverlay } = useExplorerActions();
-  const mod = useModKey();
-  return (
-    <button
-      type="button"
-      className="find"
-      aria-keyshortcuts="Control+K Meta+K"
-      onClick={() => setOverlay("palette")}
-    >
-      <SearchIcon />
-      <span className="cut">Search the library</span>
-      <kbd aria-hidden="true">{mod} K</kbd>
-    </button>
-  );
-}
-
 export function Header() {
   return (
     <header className="bar">
@@ -72,7 +54,7 @@ export function Header() {
       </RouteLink>
       <LibraryMenu />
       <ViewLinks className="views" />
-      <Find />
+      <SearchBox />
     </header>
   );
 }

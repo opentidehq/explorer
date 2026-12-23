@@ -3,7 +3,7 @@ import {
   valuesForField,
   type TokenVocabulary,
 } from "@/lib/search/token-catalog";
-import { searchField, writeValue } from "@/lib/search/tokens";
+import { searchField, writeValue, type SearchField } from "@/lib/search/tokens";
 import {
   BOOLEAN_OPERATORS,
   SEARCH_OPERATORS,
@@ -11,13 +11,21 @@ import {
   type QueryParseState,
 } from "@/lib/search/token-grammar";
 
-export type SuggestionKind = "field" | "operator" | "value" | "boolean";
+export type SuggestionKind =
+  | "field"
+  | "operator"
+  | "value"
+  | "boolean"
+  /** A whole clause for a typed word: `azure` offers `surface:Cloud::Azure`. */
+  | "clause";
 
 export interface TokenSuggestion {
   kind: SuggestionKind;
   label: string;
   insert: string;
   description?: string;
+  /** The field of a clause, shown beside its value. */
+  field?: SearchField;
   score: number;
 }
 
@@ -31,6 +39,10 @@ function scoreMatch(text: string, query: string): number {
   if (lower.startsWith(q)) return 80;
   if (lower.includes(q)) return 40;
   return 0;
+}
+
+function byScore(suggestions: TokenSuggestion[]): TokenSuggestion[] {
+  return suggestions.toSorted((a, b) => b.score - a.score);
 }
 
 function fieldSuggestions(partial: string): TokenSuggestion[] {
@@ -49,7 +61,7 @@ function fieldSuggestions(partial: string): TokenSuggestion[] {
     });
   }
 
-  return suggestions.toSorted((a, b) => b.score - a.score);
+  return byScore(suggestions);
 }
 
 function operatorSuggestions(
@@ -70,7 +82,7 @@ function operatorSuggestions(
       score: op === ":" ? score + 20 : score,
     });
   }
-  return suggestions.toSorted((a, b) => b.score - a.score);
+  return byScore(suggestions);
 }
 
 function booleanSuggestions(partial: string): TokenSuggestion[] {
@@ -86,7 +98,22 @@ function booleanSuggestions(partial: string): TokenSuggestion[] {
       score,
     });
   }
-  return suggestions.toSorted((a, b) => b.score - a.score);
+  return byScore(suggestions);
+}
+
+/** A value is known by its text, its name, its other names and the end of its path. */
+function scoreValue(
+  partial: string,
+  value: string,
+  label: string,
+  aliases: readonly string[] = [],
+): number {
+  const last = value.split("::").at(-1)!;
+  return Math.max(
+    ...[label, value, last, ...aliases].map((name) =>
+      scoreMatch(name, partial),
+    ),
+  );
 }
 
 function valueSuggestions(
@@ -97,9 +124,9 @@ function valueSuggestions(
   const values = valuesForField(field, vocab);
   const suggestions: TokenSuggestion[] = [];
 
-  for (const { value, label, description } of values) {
+  for (const { value, label, description, aliases } of values) {
     const display = label ?? value;
-    const score = scoreMatch(display, partial) || scoreMatch(value, partial);
+    const score = scoreValue(partial, value, display, aliases);
     if (score === 0 && partial) continue;
     suggestions.push({
       kind: "value",
@@ -110,7 +137,39 @@ function valueSuggestions(
     });
   }
 
-  return suggestions.toSorted((a, b) => b.score - a.score);
+  return byScore(suggestions);
+}
+
+/** The fields a word may be a value of; the others are ids, settings and small print. */
+const WORD_FIELDS: readonly SearchField[] = [
+  "stage",
+  "technique",
+  "actor",
+  "surface",
+  "platform",
+  "tactic",
+];
+
+/** Shorter words are in too many names to mean one of them. */
+const WORD_LENGTH = 3;
+const CLAUSE_LIMIT = 6;
+
+/** The clauses a typed word could stand for, the closest first. */
+function clauseSuggestions(
+  word: string,
+  vocab: TokenVocabulary,
+): TokenSuggestion[] {
+  if (word.length < WORD_LENGTH) return [];
+  return WORD_FIELDS.flatMap((field) =>
+    valueSuggestions(field, word, vocab).map((suggestion) => ({
+      ...suggestion,
+      kind: "clause" as const,
+      field,
+      insert: `${field}:${suggestion.insert}`,
+    })),
+  )
+    .toSorted((a, b) => b.score - a.score || a.label.length - b.label.length)
+    .slice(0, CLAUSE_LIMIT);
 }
 
 function suggestionsForPhase(
@@ -122,7 +181,10 @@ function suggestionsForPhase(
   switch (phase) {
     case "start":
     case "after_boolean":
-      return fieldSuggestions(partial);
+      return byScore([
+        ...fieldSuggestions(partial),
+        ...clauseSuggestions(partial, vocab),
+      ]);
 
     case "after_field":
       return operatorSuggestions("", field);
@@ -133,21 +195,11 @@ function suggestionsForPhase(
         : fieldSuggestions(partial);
 
     case "after_value": {
-      const boolean = booleanSuggestions(partial);
-      if (partial && boolean.length === 0) {
-        return [...boolean, ...fieldSuggestions(partial)];
-      }
-      if (partial && boolean.some((b) => b.score >= 40)) {
-        return boolean;
-      }
-      const fields = fieldSuggestions(partial);
-      if (!partial) {
-        return [
-          ...boolean.map((b) => ({ ...b, score: b.score + 50 })),
-          ...fields,
-        ].toSorted((a, b) => b.score - a.score);
-      }
-      return [...boolean, ...fields].toSorted((a, b) => b.score - a.score);
+      // Between words the joiners come first, before the fields a clause could start with.
+      const joiners = booleanSuggestions(partial).map((suggestion) =>
+        partial ? suggestion : { ...suggestion, score: suggestion.score + 50 },
+      );
+      return byScore([...joiners, ...fieldSuggestions(partial)]);
     }
 
     default:
@@ -168,15 +220,14 @@ export function getTokenSuggestions(
 }
 
 /**
- * Whether Enter takes a suggestion. A typed word that names a field (`attack`) is text more
- * often than the start of a clause, so Enter turns it into one only once the arrows have
- * picked the operator; Tab still completes it.
+ * Whether Enter takes a suggestion the arrows have not picked. It finishes a value being
+ * typed (`stage:pers`); a word stays a word, and Enter goes to what it finds.
  */
 export function enterTakes(
   suggestion: TokenSuggestion,
   browsed: boolean,
 ): boolean {
-  return browsed || suggestion.kind !== "operator";
+  return browsed || suggestion.kind === "value";
 }
 
 export function applySuggestion(
@@ -210,6 +261,7 @@ export function applySuggestion(
       (suggestion.kind === "value" && !context.field));
   const needsSpaceAfter =
     suggestion.kind === "boolean" ||
+    suggestion.kind === "clause" ||
     (suggestion.kind === "value" && context.field);
 
   const gapBefore = needsSpaceBefore ? " " : "";

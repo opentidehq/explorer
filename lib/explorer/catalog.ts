@@ -13,6 +13,11 @@ import {
   childs,
   type GraphContext,
 } from "@/lib/opentide/graph";
+import {
+  buildFacts,
+  killChainSteps,
+  type ObjectFacts,
+} from "@/lib/explorer/facts";
 import { encodePath } from "@/lib/opentide/safe-href";
 import { platformId, platformLabel } from "@/lib/opentide/platforms";
 import {
@@ -41,7 +46,8 @@ import {
 
 /**
  * Everything the explorer derives once from the bundle and vocabulary. `corpus`, `search`,
- * `tokens` and `overview` are built when first read, so opening the explorer does not wait for all of them.
+ * `tokens`, `facts` and `overview` are built when first read, so opening the explorer does not
+ * wait for all of them.
  */
 export interface Catalog {
   bundle: ExplorerBundle;
@@ -51,6 +57,8 @@ export interface Catalog {
   search: SearchIndex;
   tokens: TokenVocabulary;
   summaries: Map<string, BundleObjectSummary>;
+  /** What each object is listed, grouped and filtered by. */
+  facts: ReadonlyMap<string, ObjectFacts>;
   /** Summaries per type, by name. */
   byType: Record<ObjectType, BundleObjectSummary[]>;
   overview: CatalogOverview;
@@ -171,10 +179,12 @@ export function buildCatalog(
   }
 
   const corpus = once(() => buildCorpusGraph(bundle, graph));
+  const facts = once(() => buildFacts(bundle, graph, vocab));
   const search = once(() =>
     createSearchIndex(
       buildSearchDocuments(bundle, {
         techniquesOf: (summary) => resolveObjectTechniques(graph, summary),
+        factsOf: (summary) => facts().get(summary.uuid),
         actorNames: (actor) => {
           const term = lookupVocabTerm(vocab, "actors", actor);
           return term
@@ -185,7 +195,14 @@ export function buildCatalog(
     ),
   );
   const tokens = once(() =>
-    enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
+    enrichTokenVocabulary(
+      buildTokenVocabulary(
+        bundle,
+        [...facts().values()],
+        killChainSteps(vocab),
+      ),
+      vocab,
+    ),
   );
   const overview = once(() =>
     buildOverview(bundle, graph, corpus(), vocab, byType),
@@ -203,6 +220,9 @@ export function buildCatalog(
     },
     get tokens() {
       return tokens();
+    },
+    get facts() {
+      return facts();
     },
     summaries: new Map(bundle.summaries.map((s) => [s.uuid, s])),
     byType,
