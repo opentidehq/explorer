@@ -91,8 +91,28 @@ function Heading({
 /** Names listed in the note of a mark; the pane has them all. */
 const MOST_LISTED = 5;
 
+interface Pointed {
+  id: string;
+  /** How far down the view it is, from 0 to 1. */
+  down: number;
+}
+
+/** Half the height of a name of two lines, and a little. */
+const NAME_HALF = 24;
+
 /** What a mark is, beside it while the pointer is on it. */
-function Note({ mark, width }: { mark: MapMark; width: number }) {
+function Note({
+  mark,
+  down,
+  width,
+  named,
+}: {
+  mark: MapMark;
+  down: number;
+  width: number;
+  /** Names stand beside the marks: the note keeps off them. */
+  named: boolean;
+}) {
   const catalog = useCatalog();
   const { id, x, y, radius, detection } = mark;
   const { graph, facts, summaries } = catalog;
@@ -103,7 +123,9 @@ function Note({ mark, width }: { mark: MapMark; width: number }) {
     <div
       className="map-note"
       style={{
-        top: y,
+        // Lower than the mark at the top of the view and higher at the foot: inside it.
+        top: named ? y + (down < 0.5 ? NAME_HALF : -NAME_HALF) : y,
+        transform: `translateY(${-100 * (named ? Math.round(down) : down)}%)`,
         ...(left
           ? { right: width - x + radius + 14 }
           : { left: x + radius + 14 }),
@@ -247,7 +269,7 @@ export function ObjectMap({
   );
   const scroller = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
-  const [hot, setHot] = useState<string | null>(null);
+  const [hot, setHot] = useState<Pointed | null>(null);
   const size = useDeferredValue(box);
 
   useLayoutEffect(() => {
@@ -271,7 +293,7 @@ export function ObjectMap({
   );
   // A mark that a filter took away is not pointed at any more.
   const pointed =
-    hot === null ? undefined : layout?.marks.find(({ id }) => id === hot);
+    hot === null ? undefined : layout?.marks.find(({ id }) => id === hot.id);
   const { host, water } = useWater(layout, size, pointed?.id ?? null, selected);
 
   // Arrows go down a column and on to the top of the next.
@@ -332,7 +354,16 @@ export function ObjectMap({
         water.current?.scrollTo(event.currentTarget.scrollTop)
       }
       onPointerMove={(event) => {
-        if (event.pointerType !== "touch") setHot(at(event)?.id ?? null);
+        if (event.pointerType === "touch") return;
+        const mark = at(event);
+        const { top, height } = event.currentTarget.getBoundingClientRect();
+        setHot((was) =>
+          !mark
+            ? null
+            : was?.id === mark.id
+              ? was
+              : { id: mark.id, down: (event.clientY - top) / height },
+        );
       }}
       onPointerLeave={() => setHot(null)}
       onClick={(event) => {
@@ -355,10 +386,10 @@ export function ObjectMap({
           {layout.headings.map((heading) => (
             <Heading key={heading.key} view={view} heading={heading} />
           ))}
-          {layout.names.map(({ id, x, y, width }) => (
+          {layout.names.map(({ id, x, y, width, lines }) => (
             <RouteLink
               key={id}
-              className="map-name cut"
+              className={lines === 1 ? "map-name cut" : "map-name"}
               style={{ left: x, top: y, maxWidth: width }}
               open={openObject(getType(catalog.graph, id)!, id)}
               aria-current={id === selected ? "true" : undefined}
@@ -368,7 +399,14 @@ export function ObjectMap({
               {catalog.summaries.get(id)?.name}
             </RouteLink>
           ))}
-          {pointed ? <Note mark={pointed} width={size.width} /> : null}
+          {hot && pointed ? (
+            <Note
+              mark={pointed}
+              down={hot.down}
+              width={size.width}
+              named={layout.names.length > 0}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>

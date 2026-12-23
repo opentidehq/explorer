@@ -34,6 +34,8 @@ export interface MapName {
   x: number;
   y: number;
   width: number;
+  /** Lines it may take: two where the rows are high enough. */
+  lines: 1 | 2;
 }
 
 export interface MapHeading {
@@ -157,7 +159,9 @@ export function mapLayout(
   const course = courses(filled);
   const byCourse = (items: readonly MapItem[]) =>
     items.toSorted((a, b) => course.get(a.id)! - course.get(b.id)!);
-  if (vertical) return bands(filled, size, byCourse);
+  if (vertical) {
+    return namedBands(filled, size, byCourse) ?? bands(filled, size, byCourse);
+  }
   return (
     named(filled, size, byCourse) ??
     packed(filled, size, byCourse) ??
@@ -239,7 +243,7 @@ function named(
       const y = top + ((i % rows) + 0.5) * row;
       const radius = 13 * Math.min(1.25, Math.max(0.7, weight));
       marks.push({ id, x: left + 18, y, radius, detection });
-      names.push({ id, x: left + 42, y, width: each - 54 });
+      names.push({ id, x: left + 42, y, width: each - 54, lines: 2 });
     });
     x += wide + slack;
   });
@@ -249,6 +253,9 @@ function named(
 const PACKED_WIDTH = 210;
 const PACKED_ROW = 32;
 const PACKED_HEADING = HEADING_LINE + 4;
+/** A finger's room. */
+const BAND_ROW = 40;
+const BAND_GAP = 10;
 /** Rows a heading must have under it before the column ends. */
 const TOGETHER = 2;
 
@@ -294,7 +301,7 @@ function packed(
       const middle = y + PACKED_ROW / 2;
       const radius = 9.5 * Math.min(1.2, Math.max(0.75, weight));
       marks.push({ id, x: left + 14, y: middle, radius, detection });
-      names.push({ id, x: left + 32, y: middle, width: each - 42 });
+      names.push({ id, x: left + 32, y: middle, width: each - 42, lines: 1 });
       y += PACKED_ROW;
     }
     y += 16;
@@ -468,6 +475,55 @@ function columns(
     headings,
     height,
     vertical: false,
+  };
+}
+
+/** Bands of few enough marks: rows with their names, as many in a line as there is room for. */
+function namedBands(
+  groups: readonly MapGroup[],
+  { width, height }: MapSize,
+  ordered: Ordered,
+): MapLayout | null {
+  const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+  if (count > MOST_NAMES) return null;
+  const most = Math.max(1, Math.floor((width - SIDE * 2) / PACKED_WIDTH));
+  const tall = groups.reduce(
+    (sum, { items }) =>
+      sum + PACKED_HEADING + items.length * BAND_ROW + BAND_GAP,
+    8,
+  );
+  // Whole names one under another while they all fit, and side by side when they do not.
+  const across = tall <= height ? 1 : most;
+  const each = (width - SIDE * 2) / across;
+  const marks: MapMark[] = [];
+  const names: MapName[] = [];
+  const headings: MapHeading[] = [];
+  let y = 8;
+  for (const { key, label, items } of groups) {
+    headings.push({
+      key,
+      label,
+      count: items.length,
+      x: SIDE,
+      y,
+      width: width - SIDE * 2,
+    });
+    y += PACKED_HEADING;
+    ordered(items).forEach(({ id, detection, weight }, i) => {
+      const left = SIDE + (i % across) * each;
+      const middle = y + (Math.floor(i / across) + 0.5) * BAND_ROW;
+      const radius = 11 * Math.min(1.25, Math.max(0.75, weight));
+      marks.push({ id, x: left + 16, y: middle, radius, detection });
+      names.push({ id, x: left + 38, y: middle, width: each - 48, lines: 2 });
+    });
+    y += Math.ceil(items.length / across) * BAND_ROW + BAND_GAP;
+  }
+  return {
+    marks,
+    names,
+    headings,
+    height: Math.max(height, y),
+    vertical: true,
   };
 }
 

@@ -274,11 +274,23 @@ export function enrichTokenVocabulary(
         return term ? [[value, hintFromTerm(term)] as const] : [];
       }),
     );
+  // An actor is offered by the name it is shown by, which its entry may write with its matrix.
+  const actors = new Map<string, VocabTerm>();
+  for (const term of Object.values(index["actors"] ?? {})) {
+    const name = formatVocabDisplayName(term.name);
+    if (!actors.get(name)?.aliases?.length) actors.set(name, term);
+  }
   return {
     ...vocab,
     valueHints: {
       ...vocab.valueHints,
-      actor: hints("actors", vocab.actors),
+      actor: new Map([
+        ...hints("actors", vocab.actors),
+        ...vocab.actors.flatMap((name) => {
+          const term = actors.get(name);
+          return term ? [[name, hintFromTerm(term)] as const] : [];
+        }),
+      ]),
       technique: hints("att&ck", vocab.techniques),
     },
   };

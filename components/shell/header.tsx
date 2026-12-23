@@ -18,10 +18,12 @@ import { LIBRARY } from "@/lib/explorer/route";
  */
 export function ViewLinks({ className }: { className: string }) {
   const catalog = useCatalog();
-  const page = useExplorer((s) => s.route.view.page);
+  const { view, open } = useExplorer((s) => s.route);
+  const { page } = view;
   const places = useExplorer((s) => s.places);
-  // Where the pane covers the view, a tab leads to the view itself.
+  // Where the pane covers the view, a tab leads to the view itself, as it is under the pane.
   const narrow = useMedia(NARROW);
+  const covered = narrow && open !== null;
   return (
     <nav className={className} aria-label="Views">
       {navItems(catalog).map((item) => {
@@ -29,7 +31,9 @@ export function ViewLinks({ className }: { className: string }) {
         return (
           <RouteLink
             key={item.page}
-            view={place?.view ?? item.view}
+            view={
+              place?.view ?? (covered && item.page === page ? view : item.view)
+            }
             open={narrow ? null : (place?.open ?? null)}
             aria-current={item.page === page ? "page" : undefined}
           >

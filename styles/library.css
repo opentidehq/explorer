@@ -60,8 +60,18 @@
   .lib .toolbar-row:first-child .lib-says {
     display: none;
   }
+  .lib .tabs {
+    margin-left: -6px;
+  }
   .lib .tabs > * {
-    padding-inline: 8px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .lib .tabs > [aria-current]::after {
+    inset-inline: 6px;
+  }
+  .lib .seg > * {
+    padding-inline: 7px;
   }
 }
 
@@ -189,6 +199,7 @@
 }
 @media (max-width: 640px) {
   .lib-menu {
+    width: 100%;
     padding: 0;
   }
   .lib-value {
@@ -284,15 +295,20 @@ a.map-heading:hover {
 }
 .map-name {
   position: absolute;
-  height: 24px;
-  margin-top: -12px;
-  padding: 0 4px;
+  transform: translateY(-50%);
+  padding: 3px 4px;
   border-radius: var(--s);
   background: var(--blue);
   font-size: 13px;
-  line-height: 24px;
+  line-height: 1.3;
   color: #fff;
   text-decoration: none;
+}
+.map-name:not(.cut) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .map-name[data-hot],
 .map-name:hover {
@@ -308,7 +324,6 @@ a.map-heading:hover {
   width: max-content;
   max-width: min(320px, 46%);
   padding: 8px 12px;
-  transform: translateY(-50%);
   border-radius: var(--k);
   background: #fff;
   color: var(--ink);

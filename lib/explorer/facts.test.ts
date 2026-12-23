@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalog } from "@/lib/explorer/catalog";
+import { makeCatalog } from "@/lib/explorer/test-fixtures";
 import { searchCatalog } from "@/lib/search/engine";
 import { parseFilterTokens } from "@/lib/search/filters";
-import type { ObjectType, RawExplorerBundle } from "@/lib/opentide/types";
-import type { VocabIndex } from "@/lib/opentide/vocab";
 
 /** One threat with an objective, its signal and a Splunk rule; one with nothing. */
-const objects: Array<[string, ObjectType, Record<string, unknown>]> = [
-  [
-    "caught",
-    "threat",
-    {
+const catalog = makeCatalog([
+  {
+    id: "caught",
+    type: "threat",
+    techniques: ["T1547"],
+    actors: ["att&ck::G0016"],
+    body: {
       criticality: "severe",
       metadata: { created: "2025-01-01", modified: "2026-06-18T10:00:00Z" },
       threat: {
@@ -19,72 +19,40 @@ const objects: Array<[string, ObjectType, Record<string, unknown>]> = [
         actors: ["att&ck::G0016"],
       },
     },
-  ],
-  [
-    "missed",
-    "threat",
-    {
+  },
+  {
+    id: "missed",
+    type: "threat",
+    body: {
       criticality: "Odd",
       metadata: { modified: "yesterday" },
       threat: { killchain: ["Delivery"], surface: "OS::Linux", actors: 7 },
     },
-  ],
-  [
-    "objective",
-    "objective",
-    {
+  },
+  {
+    id: "objective",
+    type: "objective",
+    body: {
       metadata: { created: "2026-02-03" },
       objective: { priority: "Critical", threats: ["caught"] },
     },
-  ],
-  ["signal", "signal", { severity: "Medium", _objective: "objective" }],
-  [
-    "rule",
-    "rule",
-    {
+  },
+  {
+    id: "signal",
+    type: "signal",
+    body: { severity: "Medium", _objective: "objective" },
+  },
+  {
+    id: "rule",
+    type: "rule",
+    platforms: ["splunk"],
+    body: {
       detection_model: "objective",
       response: { alert_severity: "High" },
       configurations: { splunk: {} },
     },
-  ],
-];
-
-const raw = {
-  version: "0.2.0",
-  generatedAt: "",
-  chaining: {},
-  flatIndex: Object.fromEntries(objects.map(([id, , body]) => [id, body])),
-  summaries: objects.map(([uuid, type]) => ({
-    uuid,
-    type,
-    name: `The ${uuid}`,
-    techniques: uuid === "caught" ? ["T1547"] : [],
-    actors: uuid === "caught" ? ["att&ck::G0016"] : [],
-    platforms: uuid === "rule" ? ["splunk"] : [],
-    relatedCount: 0,
-  })),
-} as unknown as RawExplorerBundle;
-
-const step = (name: string) => ({ name, stage: "Initial Foothold" });
-const vocab: VocabIndex = {
-  killchain: {
-    Delivery: step("Delivery"),
-    "Initial Foothold::Delivery": step("Delivery"),
-    Persistence: step("Persistence"),
-    "Initial Foothold::Persistence": step("Persistence"),
   },
-  actors: {
-    "att&ck::G0016": { name: "[Enterprise] APT29", aliases: ["Cozy Bear"] },
-  },
-  "att&ck": {
-    T1547: {
-      name: "Autostart",
-      stages: ["Privilege Escalation", "Persistence"],
-    },
-  },
-};
-
-const catalog = buildCatalog(raw, vocab);
+]);
 
 describe("facts", () => {
   it("reads a threat's own", () => {
