@@ -429,7 +429,8 @@ function columns(
   });
   const lines = placeHeadings(headings, width);
   const top = HEADING_GAP + lines * HEADING_LINE + 6;
-  const room = height - top - BOTTOM;
+  // A window lower than its headings has no room at all, and a root of less is no number.
+  const room = Math.max(1, height - top - BOTTOM);
 
   const scale = Math.max(
     4,

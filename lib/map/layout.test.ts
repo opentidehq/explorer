@@ -36,6 +36,16 @@ function expectInside({ marks, height }: MapLayout, width: number) {
 }
 
 describe("mapLayout", () => {
+  it("places every mark in a window too low for its headings", () => {
+    const { marks } = mapLayout(groups(5, 8, 3), { ...size, height: 40 });
+    expect(marks).toHaveLength(16);
+    expect(
+      marks.every(({ x, y, radius }) =>
+        [x, y, radius].every((n) => Number.isFinite(n)),
+      ),
+    ).toBe(true);
+  });
+
   it("names every mark when there are few", () => {
     const layout = mapLayout(groups(5, 8, 3), size);
     expect(layout.names).toHaveLength(16);
