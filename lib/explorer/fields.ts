@@ -6,7 +6,7 @@ import {
 } from "@/lib/opentide/field-registry";
 import { ownTechniques as techniquesOf } from "@/lib/opentide/graph";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
-import { safeHttpUrl } from "@/lib/opentide/safe-href";
+import { encodePath, safeHttpUrl } from "@/lib/opentide/safe-href";
 import { splitPillValues } from "@/lib/opentide/vocab";
 
 export { extractObjectDescription as objectDescription } from "@/lib/opentide/object-description";
@@ -131,7 +131,7 @@ export function sourceUrl(
 ): string | null {
   if (!source || !path) return null;
   // A file name can hold `#` or a space, which mean something else in a URL.
-  const file = path.split("/").map(encodeURIComponent).join("/");
+  const file = encodePath(path);
   const repository = source.repository.replace(/\/+$/, "");
-  return safeHttpUrl(`${repository}/blob/${encodeURI(source.ref)}/${file}`);
+  return safeHttpUrl(`${repository}/blob/${encodePath(source.ref)}/${file}`);
 }

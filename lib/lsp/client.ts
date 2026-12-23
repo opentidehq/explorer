@@ -32,7 +32,10 @@ export interface WorkspaceObject {
 
 export interface LspClientOptions {
   objects?: WorkspaceObject[];
-  /** How long a request may wait before it fails; the worker may be stuck. */
+  /**
+   * How long the worker may stay silent while a request waits. It handles one message at a
+   * time, so a longer silence means it is stuck in one, and the client gives it up.
+   */
   timeoutMs?: number;
 }
 
@@ -54,6 +57,12 @@ interface OpenDocument {
   transient: boolean;
 }
 
+/**
+ * Documents a reader opened that the server keeps, for hovers and a quick way back. Each one
+ * holds its text, tree and findings in the worker, so the least recent is closed past this.
+ */
+const MAX_READER_DOCUMENTS = 32;
+
 export class LspClient {
   private readonly port: LspPort;
   private readonly timeoutMs: number;
@@ -62,6 +71,8 @@ export class LspClient {
   private readonly documents = new Map<string, OpenDocument>();
   private readonly diagnostics = new Map<string, Diagnostic[]>();
   private failure: Error | null = null;
+  /** When the worker last posted anything. */
+  private lastHeard = 0;
   /** Resolves with the semantic token legend once `initialize` is answered. */
   readonly ready: Promise<readonly string[]>;
   /** The engine version the server reports, once ready. */
@@ -111,6 +122,8 @@ export class LspClient {
       this.notify("initialized", {});
       return provider?.legend?.tokenTypes ?? [];
     });
+    // A caller that does not wait for it must not make its failure an unhandled rejection.
+    this.ready.catch(() => {});
   }
 
   /** Whether the worker has failed: every call then rejects. */
@@ -129,14 +142,18 @@ export class LspClient {
     text: string,
     options: { transient?: boolean } = {},
   ): Promise<Analysis> {
-    const open = this.documents.get(uri);
-    const transient =
-      (open ? open.transient : true) && Boolean(options.transient);
-    if (open) open.transient = transient;
-    if (open && open.text === text) return open.analysis;
-    const version = (open?.version ?? 0) + 1;
+    const transient = Boolean(options.transient);
+    const known = this.documents.get(uri);
+    if (known) {
+      known.transient &&= transient;
+      // Most recent last: the first is the one to close when there are too many.
+      this.documents.delete(uri);
+      this.documents.set(uri, known);
+      if (known.text === text) return known.analysis;
+    }
+    const version = (known?.version ?? 0) + 1;
     const analysis = this.ready.then(async (legend) => {
-      if (open) {
+      if (known) {
         this.notify("textDocument/didChange", {
           textDocument: { uri, version },
           contentChanges: [{ text }],
@@ -154,20 +171,21 @@ export class LspClient {
         diagnostics: this.diagnostics.get(uri) ?? [],
       };
     });
-    this.documents.set(uri, { version, text, analysis, transient });
-    // A failed analysis is not cached: the next call tries again.
-    // The server keeps the document open: the next call sends its text as a change.
+    const document = known ?? { version, text, analysis, transient };
+    Object.assign(document, { version, text, analysis });
+    this.documents.set(uri, document);
+    // A failed analysis is not cached: the next call sends the text again, as a change,
+    // since the server keeps the document open.
     analysis.catch(() => {
-      if (this.documents.get(uri)?.analysis === analysis) {
-        this.documents.set(uri, {
-          version,
-          text: null,
-          analysis,
-          transient: this.documents.get(uri)?.transient ?? transient,
-        });
-      }
+      if (document.analysis === analysis) document.text = null;
     });
+    this.closeLeastRecent();
     return analysis;
+  }
+
+  private closeLeastRecent(): void {
+    const opened = [...this.documents].filter(([, doc]) => !doc.transient);
+    for (const [uri] of opened.slice(0, -MAX_READER_DOCUMENTS)) this.close(uri);
   }
 
   /** Hover at `position` in an open document, as markdown. */
@@ -188,14 +206,19 @@ export class LspClient {
   /** Close a document, so the server forgets it. */
   close(uri: string): void {
     if (!this.documents.delete(uri)) return;
-    this.diagnostics.delete(uri);
-    this.notify("textDocument/didClose", { textDocument: { uri } });
+    // After its `didOpen`, which waits for the server too.
+    this.ready.then(
+      () => {
+        this.notify("textDocument/didClose", { textDocument: { uri } });
+        if (!this.documents.has(uri)) this.diagnostics.delete(uri);
+      },
+      () => {},
+    );
   }
 
   /** Stop the worker; every pending request rejects. */
   dispose(): void {
     this.fail(new Error("the language server was stopped"));
-    this.port.terminate?.();
   }
 
   private send(message: Record<string, unknown>): void {
@@ -215,30 +238,39 @@ export class LspClient {
     if (this.failure) return Promise.reject(this.failure);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(() => {
-              this.pending.delete(id);
-              reject(new Error(`${method} timed out`));
-            }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      const request: Pending = { resolve, reject, timer: undefined };
+      if (timeoutMs !== null) {
+        // Requests queue in the worker, so one is late only when nothing at all has come.
+        const wait = (ms: number) => {
+          request.timer = setTimeout(() => {
+            const left = this.lastHeard + timeoutMs - Date.now();
+            if (left > 0) wait(left);
+            else this.fail(new Error(`${method} timed out`));
+          }, ms);
+        };
+        wait(timeoutMs);
+      }
+      this.pending.set(id, request);
       this.send({ id, method, params });
     });
   }
 
+  /** Give the worker up. Its module and memory go with it: nothing will use them again. */
   private fail(error: Error): void {
     if (this.failure) return;
     this.failure = error;
+    this.port.terminate?.();
     for (const { reject, timer } of this.pending.values()) {
       clearTimeout(timer);
       reject(error);
     }
     this.pending.clear();
     this.documents.clear();
+    this.diagnostics.clear();
   }
 
   private receive(data: unknown): void {
+    this.lastHeard = Date.now();
     if (data && typeof data === "object" && WORKER_ERROR in data) {
       const reason = (data as Record<string, unknown>)[WORKER_ERROR];
       this.fail(new Error(`the language server failed: ${String(reason)}`));

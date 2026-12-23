@@ -258,7 +258,7 @@ describe("a signal's examples", () => {
     const bundle = makeGraphFixtureBundle();
     bundle.flatIndex[SIGNAL_ID]!["examples"] = [
       { language: "KQL", query: "SecurityEvent | take 1" },
-      { language: "Sigma", query: "title: x" },
+      { language: "SQL", query: "select 1" },
     ];
     current = buildCatalog(bundle, {}, null);
     render(
@@ -281,7 +281,7 @@ describe("a signal's examples", () => {
       },
     ]);
     expect(document.querySelector(".lsp-diag")).toBeNull();
-    // Sigma keeps the panel's own highlighter.
+    // SQL, which the server does not know, keeps the panel's own highlighter.
     expect(document.querySelectorAll("figure[data-lsp='ready']")).toHaveLength(
       1,
     );

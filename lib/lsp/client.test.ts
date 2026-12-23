@@ -171,6 +171,7 @@ describe("LspClient", () => {
     ).toBe('hover at {"line":2,"character":5}');
     client.close("file:///a.yaml");
     client.close("file:///a.yaml");
+    await client.ready;
     expect(server.open().size).toBe(0);
     expect(
       methods(server.received).filter((m) => m === "textDocument/didClose"),
@@ -194,6 +195,7 @@ describe("LspClient", () => {
     const c = "file:///c.yaml";
     await client.analyse(c, "opentide-yaml", "z", { transient: true });
     client.release(c);
+    await client.ready;
     expect(server.open().has(c)).toBe(false);
   });
 
@@ -275,13 +277,18 @@ describe("LspClient", () => {
 
   it("sends the text again as a change after a failed analysis", async () => {
     const server = fakeServer({ silent: ["textDocument/semanticTokens/full"] });
-    const client = new LspClient(server.port, { timeoutMs: 20 });
-    await expect(
-      client.analyse("file:///a.yaml", "opentide-yaml", "x"),
-    ).rejects.toThrow("timed out");
-    await expect(
-      client.analyse("file:///a.yaml", "opentide-yaml", "x"),
-    ).rejects.toThrow("timed out");
+    const client = new LspClient(server.port);
+    await client.ready;
+    for (let i = 0; i < 2; i++) {
+      const analysis = client.analyse("file:///a.yaml", "opentide-yaml", "x");
+      await Promise.resolve();
+      server.port.emit({
+        jsonrpc: "2.0",
+        id: server.received.at(-1)!.id,
+        error: { code: -32603, message: "internal error" },
+      });
+      await expect(analysis).rejects.toThrow("internal error");
+    }
     expect(
       server.received
         .filter((m) => m.method?.startsWith("textDocument/did"))
@@ -293,6 +300,66 @@ describe("LspClient", () => {
       ["textDocument/didOpen", 1],
       ["textDocument/didChange", 2],
     ]);
+  });
+
+  it("gives up a worker that has gone silent, and frees it", async () => {
+    vi.useFakeTimers();
+    const server = fakeServer({ silent: ["textDocument/hover"] });
+    const client = new LspClient(server.port, { timeoutMs: 50 });
+    await client.ready;
+    const hover = client
+      .hover("file:///a.yaml", { line: 0, character: 0 })
+      .catch((error: unknown) => error);
+    // Still at work on what came before: the request is only queued.
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(40);
+      server.port.emit({ jsonrpc: "2.0", method: "$/progress", params: {} });
+    }
+    expect(client.failed).toBeNull();
+    await vi.advanceTimersByTimeAsync(60);
+    expect(await hover).toEqual(new Error("textDocument/hover timed out"));
+    expect(client.failed).not.toBeNull();
+    expect(server.port.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the worker when it reports an error", () => {
+    const server = fakeServer({ silent: ["initialize"] });
+    const client = new LspClient(server.port);
+    server.port.onmessage?.({ data: { [WORKER_ERROR]: "out of memory" } });
+    expect(client.failed?.message).toContain("out of memory");
+    expect(server.port.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a document only after it was opened", async () => {
+    const server = fakeServer();
+    const client = new LspClient(server.port);
+    const first = client.analyse("file:///a.yaml", "opentide-yaml", "x");
+    client.close("file:///a.yaml");
+    const second = client.analyse("file:///a.yaml", "opentide-yaml", "bad");
+    await first;
+    expect((await second).diagnostics).toHaveLength(1);
+    expect(
+      methods(server.received).filter((m) => m.startsWith("textDocument/did")),
+    ).toEqual([
+      "textDocument/didOpen",
+      "textDocument/didClose",
+      "textDocument/didOpen",
+    ]);
+    expect(server.open().get("file:///a.yaml")).toBe("bad");
+  });
+
+  it("closes the documents the reader left longest ago", async () => {
+    const server = fakeServer();
+    const client = new LspClient(server.port);
+    for (let i = 0; i < 40; i++) {
+      await client.analyse(`file:///${i}.yaml`, "opentide-yaml", "x");
+      await client.analyse("file:///0.yaml", "opentide-yaml", "x");
+    }
+    const open = [...server.open().keys()];
+    expect(open).toHaveLength(32);
+    expect(open).toContain("file:///0.yaml");
+    expect(open).toContain("file:///39.yaml");
+    expect(open).not.toContain("file:///1.yaml");
   });
 
   it("answers workspace/configuration with one value per item", async () => {

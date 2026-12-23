@@ -16,6 +16,12 @@ import {
 let client: Promise<LspClient | null> | null = null;
 /** This build has no language server: never ask again. */
 let missing = false;
+/**
+ * Starts that failed in a row. A build whose module is broken, or a browser that cannot run
+ * it, would otherwise download 14 MB again for every object opened.
+ */
+let failedStarts = 0;
+const MAX_FAILED_STARTS = 3;
 
 /** The workspace the server indexes: every object the bundle summarises, by its metadata. */
 export function workspaceObjects(
@@ -46,10 +52,12 @@ async function start(
       cache: "no-cache",
     });
     if (!manifest.ok) {
-      missing = true;
+      // A server error passes; a file that is not there stays so.
+      missing = manifest.status < 500;
       return null;
     }
   } catch {
+    // Offline for now.
     return null;
   }
   const worker = new Worker(`${base}/lsp-worker.js`, { type: "module" });
@@ -67,9 +75,10 @@ async function start(
   const lsp = new LspClient(port, { objects: workspaceObjects(summaries) });
   try {
     await lsp.ready;
+    failedStarts = 0;
     return lsp;
   } catch {
-    lsp.dispose();
+    failedStarts += 1;
     return null;
   }
 }
@@ -77,22 +86,18 @@ async function start(
 /**
  * The language server, or null when this build has none or it failed to start. Every call
  * shares one server. A start that failed, and a server that failed since (a panic in the
- * worker), are not kept: the next call starts a new one.
+ * worker), are not kept: the next call starts a new one, up to a few times in a row.
  */
-export function languageServer(
+export async function languageServer(
   summaries: Iterable<BundleObjectSummary>,
 ): Promise<LspClient | null> {
-  const objects = [...summaries];
-  const fresh = () => {
-    const started = start(objects).then((lsp) => {
-      if (!lsp && client === started && !missing) client = null;
-      return lsp;
-    });
-    client = started;
-    return started;
-  };
-  if (!client) return fresh();
-  return client.then((lsp) => (lsp?.failed ? fresh() : lsp));
+  if (missing || failedStarts >= MAX_FAILED_STARTS) return null;
+  const current = (client ??= start(summaries));
+  const lsp = await current;
+  if (lsp && !lsp.failed) return lsp;
+  // Whoever gets here first replaces it; the others share the replacement.
+  if (client === current) client = null;
+  return lsp ? languageServer(summaries) : null;
 }
 
 /** Forget the server (tests). */
@@ -100,4 +105,5 @@ export function resetLanguageServer(): void {
   void client?.then((lsp) => lsp?.dispose());
   client = null;
   missing = false;
+  failedStarts = 0;
 }

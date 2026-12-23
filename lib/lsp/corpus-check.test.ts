@@ -29,7 +29,7 @@ function target(uuid: string, knownPath = true): CheckTarget {
   return {
     uuid,
     uri: `file:///explorer/objects/rules/${uuid}.yaml`,
-    text: uuid,
+    text: () => uuid,
     knownPath,
   };
 }
@@ -178,6 +178,27 @@ describe("checkCorpus", () => {
     expect(Object.keys(result.findings)).toEqual(["b"]);
   });
 
+  it("writes an object's document only when its batch is checked", async () => {
+    const server = fakeServer({});
+    const written: string[] = [];
+    const seen: number[] = [];
+    const targets = ["a", "b", "c", "d"].map((uuid) => ({
+      ...target(uuid),
+      text: () => {
+        written.push(uuid);
+        return uuid;
+      },
+    }));
+    await checkCorpus(server, targets, {
+      generatedAt: "g",
+      languageId: "opentide-yaml",
+      batchSize: 2,
+      wait: now,
+      onProgress: () => seen.push(written.length),
+    });
+    expect(seen).toEqual([0, 2, 4]);
+  });
+
   it("stops when the server has failed", async () => {
     const server = fakeServer({});
     server.analyse = async () => {
@@ -264,6 +285,7 @@ describe("storage", () => {
     return {
       getItem: (key: string) => items.get(key) ?? null,
       setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
     };
   }
 
@@ -282,12 +304,37 @@ describe("storage", () => {
       setItem: () => {
         throw new Error("full");
       },
+      removeItem: () => {
+        throw new Error("denied");
+      },
     };
     expect(() => saveResult(RESULT, broken)).not.toThrow();
     expect(loadResult("g", broken)).toBeNull();
     expect(loadResult("g", { getItem: () => "{not json" })).toBeNull();
     expect(loadResult("g", null)).toBeNull();
     expect(loadResult("g", { getItem: () => "null" })).toBeNull();
+  });
+
+  it("forgets the run before one that does not fit", () => {
+    const storage = memory();
+    saveResult(RESULT, storage);
+    saveResult(RESULT, {
+      ...storage,
+      setItem: () => {
+        throw new Error("full");
+      },
+    });
+    expect(loadResult("g", storage)).toBeNull();
+  });
+
+  it.each([
+    { a: "text" },
+    { a: [null] },
+    { a: [{ code: "x", severity: 9, message: "m" }] },
+    [],
+  ])("ignores findings it cannot read: %j", (findings) => {
+    const raw = JSON.stringify({ ...RESULT, findings });
+    expect(loadResult("g", { getItem: () => raw })).toBeNull();
   });
 
   it("keeps nothing for a bundle without a date", () => {

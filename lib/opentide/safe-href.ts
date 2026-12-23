@@ -30,3 +30,15 @@ export function safeMarkdownHref(
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return safeHttpUrl(trimmed);
   return trimmed;
 }
+
+/**
+ * A corpus path as a URL path. Its text is the corpus's, so half of a surrogate pair, which
+ * `encodeURIComponent` throws on, becomes U+FFFD.
+ */
+export function encodePath(path: string): string {
+  return path
+    .replace(/\p{Surrogate}/gu, "\uFFFD")
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+}

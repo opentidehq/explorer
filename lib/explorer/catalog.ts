@@ -13,6 +13,7 @@ import {
   childs,
   type GraphContext,
 } from "@/lib/opentide/graph";
+import { encodePath } from "@/lib/opentide/safe-href";
 import { platformId, platformLabel } from "@/lib/opentide/platforms";
 import {
   OBJECT_TYPES,
@@ -194,6 +195,6 @@ export function techniqueName(vocab: VocabIndex, id: string): string {
 
 /** The technique's page. The id is the corpus's text, so it is encoded, not trusted. */
 export function techniqueUrl(id: string): string {
-  const path = id.split(".").map(encodeURIComponent).join("/");
+  const path = encodePath(id.replaceAll(".", "/"));
   return `https://attack.mitre.org/techniques/${path}/`;
 }
