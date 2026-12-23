@@ -23,6 +23,13 @@ const TREMBLE = 4;
 const MOVING = 190;
 /** Wheel events this close together are one gesture. */
 const GESTURE = 180;
+/**
+ * More lines than this take a browser longer to draw than one frame lasts. While the reader
+ * moves such a drawing its picture is moved; it is drawn anew when it rests, or has come far.
+ */
+const HEAVY = 1200;
+const REST = 90;
+const FAR = 160;
 
 export function prefersStill(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -55,12 +62,15 @@ export interface Stage {
 export interface StageOptions {
   bounds: Box;
   zoom: ZoomRange;
-  /** Draw the part in sight. The canvas is as large as the view, and empty. */
+  /**
+   * Draw the part in sight, and say how many lines that took. The canvas is as large as the
+   * view, and empty. Without a pen only what is on top of the canvas moves along.
+   */
   paint: (
     pen: CanvasRenderingContext2D | null,
     view: Viewport,
     size: Size,
-  ) => void;
+  ) => number;
   /** Zooms at which other things are on the page: names come and go with every step. */
   everyZoom?: boolean;
 }
@@ -105,9 +115,36 @@ export function useStage({
   const [stage] = useState(() => {
     let frame = 0;
     let gliding = 0;
+    let resting = 0;
+    /** What the picture on the canvas shows; null when it has to be drawn anew. */
+    let picture: { view: Viewport; lines: number } | null = null;
+    /** Moves the picture of a heavy drawing, as long as it still fills the view. */
+    const slid = (): boolean => {
+      const element = canvas.current;
+      if (!element || !picture || picture.lines < HEAVY) return false;
+      const { x, y, zoom } = view.current;
+      const by = zoom / picture.view.zoom;
+      const right = x - picture.view.x * by;
+      const down = y - picture.view.y * by;
+      if (
+        by < 0.6 ||
+        by > 1.7 ||
+        (by === 1 && Math.max(Math.abs(right), Math.abs(down)) > FAR)
+      ) {
+        return false;
+      }
+      element.style.transform = `translate(${right}px, ${down}px) scale(${by})`;
+      clearTimeout(resting);
+      resting = window.setTimeout(repaint, REST);
+      return true;
+    };
     const draw = () => {
       frame = 0;
       const { size: room, paint: draws, everyZoom: every } = latest.current;
+      if (slid()) {
+        draws(null, view.current, room);
+        return;
+      }
       const element = canvas.current;
       let pen: CanvasRenderingContext2D | null = null;
       if (element && room.width) {
@@ -121,8 +158,13 @@ export function useStage({
         pen = element.getContext("2d");
         pen?.setTransform(ratio, 0, 0, ratio, 0, 0);
         pen?.clearRect(0, 0, room.width, room.height);
+        element.style.transform = "";
       }
-      draws(pen, view.current, room);
+      clearTimeout(resting);
+      picture = {
+        view: view.current,
+        lines: draws(pen, view.current, room),
+      };
 
       const box = inSight(view.current, room);
       const known = latest.current.sight;
@@ -140,13 +182,17 @@ export function useStage({
         setSight(next);
       }
     };
-    const repaint = () => {
+    const move = () => {
       frame ||= requestAnimationFrame(draw);
+    };
+    const repaint = () => {
+      picture = null;
+      move();
     };
     const put = (next: Viewport) => {
       const { bounds: all, size: room } = latest.current;
       view.current = room.width ? kept(next, all, room) : next;
-      repaint();
+      move();
     };
     const show = (next: Viewport) => {
       cancelAnimationFrame(gliding);
@@ -191,6 +237,7 @@ export function useStage({
       stop() {
         cancelAnimationFrame(gliding);
         cancelAnimationFrame(frame);
+        clearTimeout(resting);
         frame = 0;
       },
     };

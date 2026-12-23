@@ -127,15 +127,20 @@ export function CardStage({
         world.current.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
         world.current.toggleAttribute("data-far", zoom < 0.5);
       }
-      if (!pen) return;
-      pen.translate(x, y);
-      pen.scale(zoom, zoom);
       const box = {
         x: -x / zoom,
         y: -y / zoom,
         width: size.width / zoom,
         height: size.height / zoom,
       };
+      drawMinimap(minimap.current, scene.boxes, {
+        bounds: scene.bounds,
+        sight: box,
+        centre: scene.boxes.get(scene.centre) ?? null,
+      });
+      if (!pen) return 0;
+      pen.translate(x, y);
+      pen.scale(zoom, zoom);
       drawLinks(
         pen,
         links.flatMap((link): DrawnLink[] => {
@@ -159,11 +164,7 @@ export function CardStage({
         1 / Math.max(zoom, 0.4),
         zoom > 0.3,
       );
-      drawMinimap(minimap.current, scene.boxes.values(), {
-        bounds: scene.bounds,
-        sight: box,
-        centre: scene.boxes.get(scene.centre) ?? null,
-      });
+      return links.length;
     },
   });
   const { host, view, size, sight, moved } = stage;

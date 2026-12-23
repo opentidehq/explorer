@@ -240,7 +240,17 @@ export function OverviewView({
         // Between two renderings the names move with their marks, a little too large or small.
         labels.current.style.transform = `translate(${x}px, ${y}px) scale(${zoom / rendered.current})`;
       }
-      if (!pen) return;
+      const corner = toDrawing(now, { x: 0, y: 0 });
+      drawMinimap(minimap.current, minimapMarks, {
+        bounds,
+        sight: {
+          ...corner,
+          width: size.width / zoom,
+          height: size.height / zoom,
+        },
+        centre: null,
+      });
+      if (!pen) return 0;
       const shrink = Math.min(1, 0.45 + zoom * 0.9);
       const at = (mark: Point) => ({
         x: mark.x * zoom + x,
@@ -321,16 +331,7 @@ export function OverviewView({
         }
       }
       pen.globalAlpha = 1;
-      const from = toDrawing(now, { x: 0, y: 0 });
-      drawMinimap(minimap.current, minimapMarks, {
-        bounds,
-        sight: {
-          ...from,
-          width: size.width / zoom,
-          height: size.height / zoom,
-        },
-        centre: null,
-      });
+      return near;
     },
   });
   const { host, view: now, size, sight, moved } = stage;

@@ -20,10 +20,46 @@ function fit(bounds: Box): { scale: number; x: number; y: number } {
   };
 }
 
+type Marks = { values(): Iterable<Box & { color?: string }> };
+
+/** The marks on their own: they stand still while the frame around what is in sight moves. */
+const pictures = new WeakMap<
+  Marks,
+  { picture: HTMLCanvasElement; ratio: number }
+>();
+
+function pictureOf(
+  marks: Marks,
+  bounds: Box,
+  ratio: number,
+): HTMLCanvasElement {
+  const known = pictures.get(marks);
+  if (known?.ratio === ratio) return known.picture;
+  const picture = document.createElement("canvas");
+  picture.width = WIDTH * ratio;
+  picture.height = HEIGHT * ratio;
+  const pen = picture.getContext("2d");
+  if (pen) {
+    pen.scale(ratio, ratio);
+    const { scale, x, y } = fit(bounds);
+    for (const mark of marks.values()) {
+      pen.fillStyle = mark.color ?? "#aebcff";
+      pen.fillRect(
+        x + mark.x * scale,
+        y + mark.y * scale,
+        Math.max(1.5, mark.width * scale),
+        Math.max(1.5, mark.height * scale),
+      );
+    }
+  }
+  pictures.set(marks, { picture, ratio });
+  return picture;
+}
+
 /** Drawn with the stage, not by React. It hides while everything is in sight anyway. */
 export function drawMinimap(
   canvas: HTMLCanvasElement | null,
-  marks: Iterable<Box & { color?: string }>,
+  marks: Marks,
   {
     bounds,
     sight,
@@ -53,24 +89,21 @@ export function drawMinimap(
   pen.setTransform(ratio, 0, 0, ratio, 0, 0);
   pen.clearRect(0, 0, WIDTH, HEIGHT);
   const { scale, x, y } = fit(bounds);
-  const rect = (box: Box, least: number) =>
+  const rect = (box: Box) =>
     [
       x + box.x * scale,
       y + box.y * scale,
-      Math.max(least, box.width * scale),
-      Math.max(least, box.height * scale),
+      Math.max(4, box.width * scale),
+      Math.max(4, box.height * scale),
     ] as const;
-  for (const mark of marks) {
-    pen.fillStyle = mark.color ?? "#aebcff";
-    pen.fillRect(...rect(mark, 1.5));
-  }
+  pen.drawImage(pictureOf(marks, bounds, ratio), 0, 0, WIDTH, HEIGHT);
   if (centre) {
     pen.fillStyle = "#ffffff";
-    pen.fillRect(...rect(centre, 4));
+    pen.fillRect(...rect(centre));
   }
   pen.strokeStyle = "#ffffff";
   pen.lineWidth = 1.5;
-  pen.strokeRect(...rect(sight, 4));
+  pen.strokeRect(...rect(sight));
 }
 
 export function Minimap({

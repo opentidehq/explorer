@@ -52,6 +52,8 @@ export interface DrawnLink {
 }
 
 const HEAD = 7;
+/** Curves in one path. One path of thousands takes a browser twice as long to fill in. */
+const TOGETHER = 40;
 
 function trace(pen: CanvasRenderingContext2D, curve: Curve): void {
   pen.moveTo(curve[0]!, curve[1]!);
@@ -96,14 +98,15 @@ function drawHead(
 }
 
 /**
- * Lines of one look go into one path: ten thousand of them are a few strokes. `scale` undoes
- * the zoom the pen is under, so that lines keep their width.
+ * Lines of one look are drawn together. `scale` undoes the zoom the pen is under, so that
+ * lines keep their width. Without `detail` there are no heads and no dashes: from far away,
+ * among thousands, they are not seen but cost as much as the lines.
  */
 export function drawLinks(
   pen: CanvasRenderingContext2D,
   links: readonly DrawnLink[],
   scale: number,
-  heads: boolean,
+  detail: boolean,
 ): void {
   const looks = new Map<string, DrawnLink[]>();
   for (const link of links) {
@@ -123,11 +126,15 @@ export function drawLinks(
     pen.strokeStyle = stroke.color;
     pen.lineWidth = stroke.width * scale;
     pen.lineCap = stroke.dash.length ? "butt" : "round";
-    pen.setLineDash(stroke.dash.map((n) => n * scale));
-    pen.beginPath();
-    for (const { curve } of alike) trace(pen, curve);
-    pen.stroke();
-    if (!heads) continue;
+    pen.setLineDash(detail ? stroke.dash.map((n) => n * scale) : []);
+    for (let from = 0; from < alike.length; from += TOGETHER) {
+      pen.beginPath();
+      for (const { curve } of alike.slice(from, from + TOGETHER)) {
+        trace(pen, curve);
+      }
+      pen.stroke();
+    }
+    if (!detail) continue;
     for (const { curve, stroke: own } of alike) {
       if (own.head !== "none") drawHead(pen, curve, own, scale);
     }
