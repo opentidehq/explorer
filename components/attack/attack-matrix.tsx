@@ -14,7 +14,11 @@ import {
 import { useExplorerActions } from "@/components/shell/explorer-state";
 import { useArrowEntry } from "@/components/ui/use-arrow-entry";
 import { plural } from "@/components/ui/plural";
-import { hrefFor, type Matrix } from "@/lib/explorer/route";
+import {
+  hrefFor,
+  type AttackShow,
+  type AttackView,
+} from "@/lib/explorer/route";
 import {
   countOf,
   coverageLevel,
@@ -22,10 +26,16 @@ import {
   subTechniqueName,
   tacticColumns,
   type CoverageLevel,
-  type CoverageShow,
   type TacticColumn,
   type TechniqueFamily,
 } from "@/lib/graph/attack-columns";
+import {
+  isDarkStep,
+  scaleColour,
+  stepLabel,
+  stepOfCount,
+  type CountScale,
+} from "@/lib/graph/attack-overlay";
 import type {
   AttackMatrixModel,
   AttackTechniqueMapping,
@@ -44,6 +54,14 @@ const LEVEL_WORDS: Record<CoverageLevel, string> = {
   none: "not in the library",
 };
 
+/** How a technique is drawn by a count instead of its standing. */
+export interface CountColours {
+  /** `3 threats`, as a cell's name says it. */
+  says: (count: number) => string;
+  countOf: (technique: AttackTechniqueMapping) => number;
+  scale: CountScale;
+}
+
 /** One of the matrix's cells, by where it is: the same technique can be in several tactics. */
 const cellKey = (tactic: string, id: string) => `${tactic}/${id}`;
 
@@ -53,10 +71,14 @@ const cellKey = (tactic: string, id: string) => `${tactic}/${id}`;
  * own colour never speaks for them.
  */
 export function AttackMatrix({
-  matrix,
+  view,
   model,
   show,
   text,
+  theirs,
+  marked,
+  markedFor,
+  counts,
   openId,
   subs,
   onSubs,
@@ -64,10 +86,18 @@ export function AttackMatrix({
   onFollow,
   empty,
 }: {
-  matrix: Matrix;
+  view: AttackView;
   model: AttackMatrixModel;
-  show: CoverageShow;
+  show: AttackShow;
   text: string;
+  /** The techniques of the actors picked: the others stand back. */
+  theirs: ReadonlySet<string> | null;
+  /** The techniques of the object that is open beside the matrix. */
+  marked: ReadonlySet<string>;
+  /** The open object's name, when it has a technique here. */
+  markedFor: string | null;
+  /** Colours by a count; null for how detection stands. */
+  counts: CountColours | null;
   openId: string | null;
   subs: SubTechniques;
   onSubs: (subs: SubTechniques) => void;
@@ -80,8 +110,8 @@ export function AttackMatrix({
   const [active, setActive] = useState<string | null>(null);
   useArrowEntry(grid);
   const columns = useMemo(
-    () => tacticColumns(model, { show, text }),
-    [model, show, text],
+    () => tacticColumns(model, { show, text, theirs }),
+    [model, show, text, theirs],
   );
   const isOpen = ({ head, found }: TechniqueFamily, tactic: string) =>
     found || subs.all !== subs.turned.has(cellKey(tactic, head.techniqueId));
@@ -95,10 +125,13 @@ export function AttackMatrix({
   // comes into it.
   useEffect(() => {
     const el = grid.current;
-    if (!el || !openId) return;
+    if (!el || !(openId || marked.size)) return;
     const revealOpen = () => {
       const cells = [...el.querySelectorAll<HTMLElement>("[data-cell]")].filter(
-        (cell) => cell.dataset["technique"] === openId,
+        ({ dataset }) =>
+          openId
+            ? dataset["technique"] === openId
+            : marked.has(dataset["technique"]!),
       );
       const cell =
         cells.find((other) => other === document.activeElement) ?? cells[0];
@@ -108,7 +141,7 @@ export function AttackMatrix({
     const observer = new ResizeObserver(revealOpen);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [openId]);
+  }, [openId, marked]);
 
   if (!columns.length) return <div className="empty">{empty}</div>;
 
@@ -154,10 +187,13 @@ export function AttackMatrix({
   };
 
   const hrefOf = (id: string) =>
-    hrefFor({
-      view: { page: "attack", matrix },
-      open: { kind: "technique", id },
-    });
+    hrefFor({ view, open: { kind: "technique", id } });
+  const look = (technique: AttackTechniqueMapping) => ({
+    dim: theirs !== null && !theirs.has(technique.techniqueId),
+    mark: marked.has(technique.techniqueId),
+    count: counts ? counts.countOf(technique) : null,
+    counts,
+  });
   /** One handler for every cell: hundreds of `RouteLink`s would each follow the address. */
   const onClick = (event: MouseEvent) => {
     const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
@@ -207,11 +243,14 @@ export function AttackMatrix({
                       name={family.head.name}
                       tabStop={key === tabStop}
                       current={family.head.techniqueId === openId}
+                      {...look(family.head)}
                     >
                       {family.subs.length ? (
                         <SubsToggle
                           family={family}
                           open={open}
+                          marked={marked}
+                          counts={counts}
                           // What a search found stays open while it is searched for.
                           onTurn={family.found ? null : () => turn(key)}
                         />
@@ -236,6 +275,7 @@ export function AttackMatrix({
                                 name={subTechniqueName(sub, family.head)}
                                 tabStop={subKey === tabStop}
                                 current={sub.techniqueId === openId}
+                                {...look(sub)}
                               />
                             </li>
                           );
@@ -249,7 +289,7 @@ export function AttackMatrix({
           </section>
         ))}
       </div>
-      <Legend />
+      <Legend counts={counts} markedFor={markedFor} />
     </>
   );
 }
@@ -362,6 +402,10 @@ const Cell = memo(function Cell({
   name,
   tabStop,
   current,
+  dim,
+  mark,
+  count,
+  counts,
   children,
 }: {
   cell: string;
@@ -370,20 +414,33 @@ const Cell = memo(function Cell({
   name: string;
   tabStop: boolean;
   current: boolean;
+  /** Not one of the picked actors' techniques. */
+  dim: boolean;
+  /** One of the open object's techniques. */
+  mark: boolean;
+  /** What its colour counts; null when it says how detection stands. */
+  count: number | null;
+  counts: CountColours | null;
   children?: ReactNode;
 }) {
   const { techniqueId: id, objects } = technique;
   const level = coverageLevel(technique);
   const threats = countOf(objects, "threat");
-  const standing = objects.length
-    ? `${plural(threats, "threat")}, ${LEVEL_WORDS[level]}`
-    : LEVEL_WORDS[level];
+  const standing = [
+    ...(objects.length ? [plural(threats, "threat")] : []),
+    LEVEL_WORDS[level],
+    ...(count && counts ? [counts.says(count)] : []),
+    ...(mark ? ["used by what is open"] : []),
+  ].join(", ");
   return (
     <div
       className="cov-cell"
-      data-level={level}
-      data-weight={level === "gap" ? gapWeight(threats) : undefined}
+      data-level={counts ? undefined : level}
+      data-weight={!counts && level === "gap" ? gapWeight(threats) : undefined}
       data-open={current ? "" : undefined}
+      data-dim={dim ? "" : undefined}
+      data-mark={mark ? "" : undefined}
+      {...(counts ? countLook(counts.scale, count ?? 0) : undefined)}
     >
       <a
         href={href}
@@ -400,19 +457,35 @@ const Cell = memo(function Cell({
       </a>
       <span className="cov-foot">
         <code>{id}</code>
+        {count ? <b className="cov-times">{count}</b> : null}
         {children}
       </span>
     </div>
   );
 });
 
+/** A count's colour, and white text on the darker ones. */
+function countLook(scale: CountScale, count: number) {
+  const step = stepOfCount(scale, count);
+  if (!step) return { "data-count": "none" };
+  const steps = scale.least.length;
+  return {
+    "data-count": isDarkStep(step, steps) ? "dark" : "light",
+    style: { background: scaleColour(step, steps) },
+  };
+}
+
 function SubsToggle({
   family: { head, subs },
   open,
+  marked,
+  counts,
   onTurn,
 }: {
   family: TechniqueFamily;
   open: boolean;
+  marked: ReadonlySet<string>;
+  counts: CountColours | null;
   onTurn: (() => void) | null;
 }) {
   const gaps = subs.filter((sub) => coverageLevel(sub) === "gap").length;
@@ -436,7 +509,10 @@ function SubsToggle({
             key={sub.techniqueId}
             aria-hidden="true"
             className="cov-key"
-            data-level={coverageLevel(sub)}
+            data-mark={marked.has(sub.techniqueId) ? "" : undefined}
+            {...(counts
+              ? countLook(counts.scale, counts.countOf(sub))
+              : { "data-level": coverageLevel(sub) })}
           />
         ))
       )}
@@ -444,7 +520,39 @@ function SubsToggle({
   );
 }
 
-function Legend() {
+function Legend({
+  counts,
+  markedFor,
+}: {
+  counts: CountColours | null;
+  markedFor: string | null;
+}) {
+  const open = markedFor ? (
+    <li>
+      <span className="cov-key" data-mark="" />
+      <span className="cut">Used by {markedFor}</span>
+    </li>
+  ) : null;
+  if (counts) {
+    const { scale } = counts;
+    return (
+      <ul className="cov-legend" aria-label="Colours">
+        {scale.least.map((least, i) => (
+          <li key={least}>
+            <span className="cov-key" {...countLook(scale, least)} />
+            {i === scale.least.length - 1
+              ? counts.says(least).replace(/^\d+/, stepLabel(scale, i))
+              : stepLabel(scale, i)}
+          </li>
+        ))}
+        <li>
+          <span className="cov-key" data-level="none" />
+          None
+        </li>
+        {open}
+      </ul>
+    );
+  }
   return (
     <ul className="cov-legend" aria-label="Colours">
       <li>
@@ -464,6 +572,7 @@ function Legend() {
         <span className="cov-key" data-level="none" />
         Not in the library
       </li>
+      {open}
     </ul>
   );
 }

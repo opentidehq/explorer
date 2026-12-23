@@ -4,10 +4,10 @@ import { useMemo, type ReactNode } from "react";
 import { LevelMark } from "@/components/attack/level-mark";
 import { RouteLink } from "@/components/shell/explorer-state";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import type { AttackShow } from "@/lib/explorer/route";
 import {
   sortTechniqueRows,
   techniqueRows,
-  type CoverageShow,
   type TechniqueRow,
   type TechniqueSort,
   type TechniqueSortKey,
@@ -72,6 +72,7 @@ export function TechniqueList({
   show,
   text,
   tactic,
+  theirs,
   sort,
   onSort,
   openId,
@@ -79,9 +80,11 @@ export function TechniqueList({
   empty,
 }: {
   model: AttackMatrixModel;
-  show: CoverageShow;
+  show: AttackShow;
   text: string;
   tactic: string | null;
+  /** The techniques of the actors picked. */
+  theirs: ReadonlySet<string> | null;
   sort: TechniqueSort;
   onSort: (sort: TechniqueSort) => void;
   openId: string | null;
@@ -89,8 +92,12 @@ export function TechniqueList({
   empty: ReactNode;
 }) {
   const rows = useMemo(
-    () => sortTechniqueRows(techniqueRows(model, { show, text, tactic }), sort),
-    [model, show, text, tactic, sort],
+    () =>
+      sortTechniqueRows(
+        techniqueRows(model, { show, text, tactic, theirs }),
+        sort,
+      ),
+    [model, show, text, tactic, theirs, sort],
   );
   return (
     <DataTable
