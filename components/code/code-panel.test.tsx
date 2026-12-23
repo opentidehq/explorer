@@ -92,7 +92,7 @@ describe("CodePanel", () => {
       />,
     );
     const token = container.querySelector(".fnd[data-s='error']")!;
-    fireEvent.mouseOver(token);
+    fireEvent.pointerOver(token);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -102,7 +102,7 @@ describe("CodePanel", () => {
     expect(card.textContent).toContain("unknown tabular operator 'wherex'");
     expect(card.textContent).toContain("kql_unknown_operator");
 
-    fireEvent.mouseLeave(container.querySelector("code")!);
+    fireEvent.pointerLeave(container.querySelector("code")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
@@ -124,7 +124,7 @@ describe("CodePanel", () => {
         hover={hover}
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".xt")!);
+    fireEvent.pointerOver(container.querySelector(".xt")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -151,8 +151,8 @@ describe("CodePanel", () => {
         hover={hover}
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".xt")!);
-    fireEvent.mouseOver(container.querySelector("[data-line='0']")!);
+    fireEvent.pointerOver(container.querySelector(".xt")!);
+    fireEvent.pointerOver(container.querySelector("[data-line='0']")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
@@ -175,7 +175,7 @@ describe("CodePanel", () => {
         hover={hover}
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".xt")!);
+    fireEvent.pointerOver(container.querySelector(".xt")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });

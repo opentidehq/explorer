@@ -97,7 +97,8 @@ function Steps({ id }: { id: string }) {
     <span className="ob-steps" ref={ref}>
       {step("previous", <PreviousIcon />)}
       <span className="num mut">
-        {at + 1} of {sequence.length}
+        {at + 1}
+        <i> of {sequence.length}</i>
       </span>
       {step("next", <NextIcon />)}
     </span>

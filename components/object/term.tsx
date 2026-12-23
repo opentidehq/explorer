@@ -164,8 +164,14 @@ export function Term({
     <span
       ref={ref}
       className="term"
-      onMouseEnter={() => show(HOVER_DELAY)}
-      onMouseLeave={closeSoon}
+      // A finger does not hover: the mouse events a browser makes up for a tap would close
+      // the card the tap has opened.
+      onPointerEnter={({ pointerType }) => {
+        if (pointerType !== "touch") show(HOVER_DELAY);
+      }}
+      onPointerLeave={({ pointerType }) => {
+        if (pointerType !== "touch") closeSoon();
+      }}
       onFocus={() => show(0)}
       onBlur={closeSoon}
       onPointerDown={(event) => {

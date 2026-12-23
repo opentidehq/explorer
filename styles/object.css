@@ -11,15 +11,20 @@
   padding-right: calc(var(--gut) - 6px);
 }
 .ob-type {
+  flex: none;
   color: var(--mut);
   font-size: 13.5px;
 }
 .ob-steps {
   display: inline-flex;
   align-items: center;
+  gap: 3px;
   margin-left: 6px;
   font-size: 13px;
   white-space: nowrap;
+}
+.ob-steps i {
+  font-style: normal;
 }
 .ob-bar .btn {
   padding: 0 7px;
@@ -549,6 +554,11 @@
     display: none;
   }
   .ob-chain h2 code {
+    display: none;
+  }
+}
+@container pane (width < 420px) {
+  .ob-steps i {
     display: none;
   }
 }

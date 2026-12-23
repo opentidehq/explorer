@@ -216,7 +216,7 @@ describe("the head", () => {
     open(OBJECTIVE_ID, {
       sequence: [THREAT_ID, OBJECTIVE_ID, SIGNAL_ID, RULE_ID],
     });
-    expect(screen.getByText("2 of 4")).toBeTruthy();
+    expect(document.querySelector(".ob-steps")!.textContent).toBe("2 of 4");
     fireEvent.click(
       screen.getByRole("button", { name: "Next: Package Manager Install" }),
     );
@@ -449,6 +449,24 @@ describe("fields", () => {
     act(() => void value.dispatchEvent(escape));
     expect(escape.defaultPrevented).toBe(true);
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("explains a value at the first tap, and searches for it at the second", async () => {
+    open(THREAT_ID, {
+      edit: merge(THREAT_ID, { criticality: "Severe" }),
+      vocab,
+    });
+    const value = document.querySelector<HTMLElement>(".term > a")!;
+    const tap = () => {
+      fireEvent.pointerDown(value, { pointerType: "touch" });
+      fireEvent.pointerLeave(value.parentElement!, { pointerType: "touch" });
+      return fireEvent.click(value);
+    };
+    tap();
+    expect(await screen.findByRole("tooltip")).toBeTruthy();
+    expect(window.location.search).toBe("");
+    tap();
+    expect(window.location.search).toContain("criticality");
   });
 
   it("opens a technique", async () => {

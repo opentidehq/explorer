@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import { CodeLines, type Stop } from "@/components/code/code-lines";
@@ -187,11 +187,17 @@ export function CodePanel({
     }, delay);
   };
 
-  const onMouseOver = ({ target }: MouseEvent) => {
+  // A finger does not hover: its tap focuses the token, and the focus opens the card.
+  const onPointerOver = ({ target, pointerType }: PointerEvent) => {
+    if (pointerType === "touch") return;
     const token = (target as Element).closest<HTMLElement>("[data-char]");
     if (token) requestCard(token, HOVER_DELAY);
     // The numbers, the padding, past the end of a line: no token, so no card.
     else closeSoon();
+  };
+
+  const onPointerLeave = ({ pointerType }: PointerEvent) => {
+    if (pointerType !== "touch") closeSoon();
   };
 
   /**
@@ -270,8 +276,8 @@ export function CodePanel({
         {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <code
           ref={codeRef}
-          onMouseOver={analysis ? onMouseOver : undefined}
-          onMouseLeave={analysis ? closeSoon : undefined}
+          onPointerOver={analysis ? onPointerOver : undefined}
+          onPointerLeave={analysis ? onPointerLeave : undefined}
           onFocus={analysis ? onFocus : undefined}
           onBlur={analysis ? onBlur : undefined}
           onKeyDown={analysis ? onKeyDown : undefined}
