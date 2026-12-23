@@ -1,0 +1,25 @@
+vocab.json.br holds the vocabularies of opentidehq/specifications
+(https://github.com/opentidehq/specifications), Copyright the opentide authors,
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: each term is stored once, long descriptions are shortened, and
+citation markers are removed. A site built with this package carries the terms
+its corpus uses, and every ATT&CK technique, in data/explorer.vocab.json.
+
+MITRE ATT&CK
+© 2026 The MITRE Corporation. This work is reproduced and distributed with the
+permission of The MITRE Corporation.
+MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation.
+
+  The MITRE Corporation (MITRE) hereby grants you a non-exclusive,
+  royalty-free license to use ATT&CK® for research, development, and
+  commercial purposes. Any copy you make for such purposes is authorized
+  provided that you reproduce MITRE's copyright designation and this license
+  in any such copy.
+
+  https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+
+MISP threat-actor galaxy (https://github.com/MISP/misp-galaxy)
+Copyright (c) 2015-2025 Alexandre Dulaunoy, CIRCL - Computer Incident Response
+Center Luxembourg, Andras Iklody, Raphael Vinot, Deborah Servili; (c) 2016-2025
+Various contributors to MISP Project. Dual-licensed under CC0 1.0 Universal or
+the BSD 2-Clause licence; used here under CC0 1.0 and credited.

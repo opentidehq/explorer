@@ -16,3 +16,7 @@ public/lsp/
 /library/
 /specifications/
 next-env.d.ts
+# Builds in progress (bin/build.mjs removes them).
+/.opentide-explorer/
+# The vocabulary pack: pnpm codegen:specs (and npm pack) write it from specifications.
+/vocab/vocab.json.br

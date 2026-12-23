@@ -58,7 +58,7 @@
           "uuid": "a3f7d796-146c-44b0-8d22-7a08daa0d963",
           "schema": "signal::1.0"
         },
-        "parent": "fb62e879-9e91-4c5b-aaa7-999b2b1b3897"
+        "_objective": "fb62e879-9e91-4c5b-aaa7-999b2b1b3897"
       },
       "bfae62bb-7ce1-46cd-a131-39803832fa9d": {
         "name": "Shai-Hulud Rule",

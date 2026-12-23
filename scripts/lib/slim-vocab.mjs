@@ -10,6 +10,15 @@
 
 export const SLIM_VOCAB_VERSION = 1;
 
+/** A keyed index: bucket → key → term, a term repeated under each of its keys. */
+/** @typedef {Record<string, Record<string, Record<string, unknown>>>} VocabIndex */
+/**
+ * @typedef {{
+ *   version: number,
+ *   vocabs: Record<string, { terms: Record<string, unknown>[], keys: Record<string, number> }>,
+ * }} SlimVocab
+ */
+
 /** Buckets with more distinct terms than this keep only the terms the corpus references. */
 const LARGE_BUCKET_TERMS = 100;
 
@@ -48,7 +57,8 @@ export function trimDescription(text, limit) {
   }
 
   if (!out) {
-    const cut = clean.slice(0, limit);
+    // One short of the limit, for the ellipsis: trimming again changes nothing.
+    const cut = clean.slice(0, limit - 1);
     const space = cut.lastIndexOf(" ");
     out = space > limit * 0.6 ? cut.slice(0, space) : cut;
     // A cut inside `[label](url)` would leave broken markdown: drop the partial link.
@@ -118,8 +128,10 @@ function termHandles(keys, term) {
 }
 
 /**
- * @param {Record<string, Record<string, Record<string, unknown>>>} index Full vocab index.
- * @param {Set<string>} corpusValues From `collectCorpusValues`.
+ * @param {VocabIndex} index Full vocab index.
+ * @param {Set<string> | null} corpusValues From `collectCorpusValues`; null keeps every term
+ *   (the pack the npm package ships, see vocab-pack.mjs).
+ * @returns {SlimVocab}
  */
 export function slimVocabIndex(index, corpusValues) {
   /** @type {Record<string, { terms: Record<string, unknown>[], keys: Record<string, number> }>} */
@@ -139,7 +151,10 @@ export function slimVocabIndex(index, corpusValues) {
       else groups.set(id, { term, keys: [key] });
     }
 
-    const trimAll = !KEEP_WHOLE.has(bucket) && groups.size > LARGE_BUCKET_TERMS;
+    const trimAll =
+      corpusValues !== null &&
+      !KEEP_WHOLE.has(bucket) &&
+      groups.size > LARGE_BUCKET_TERMS;
     const limit =
       bucket === "att&ck" ? ATTACK_DESCRIPTION_LIMIT : DESCRIPTION_LIMIT;
 
@@ -200,4 +215,38 @@ export function slimVocabIndex(index, corpusValues) {
   }
 
   return { version: SLIM_VOCAB_VERSION, vocabs };
+}
+
+/**
+ * The keyed index a slim vocabulary stands for (`expandSlimVocab` in lib/opentide/vocab.ts
+ * does the same in the browser).
+ * @param {SlimVocab} slim
+ * @returns {VocabIndex}
+ */
+export function expandVocab(slim) {
+  return Object.fromEntries(
+    Object.entries(slim.vocabs).map(([bucket, { terms, keys }]) => [
+      bucket,
+      Object.fromEntries(
+        Object.entries(keys).flatMap(([key, position]) => {
+          const term = terms[position];
+          return term ? [[key, term]] : [];
+        }),
+      ),
+    ]),
+  );
+}
+
+/**
+ * Whether `value` is a slim vocabulary the client can read.
+ * @param {unknown} value
+ * @returns {value is SlimVocab}
+ */
+export function isSlimVocab(value) {
+  if (!value || typeof value !== "object" || !("vocabs" in value)) return false;
+  return (
+    !!value.vocabs &&
+    typeof value.vocabs === "object" &&
+    !Array.isArray(value.vocabs)
+  );
 }

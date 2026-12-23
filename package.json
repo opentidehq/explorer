@@ -27,23 +27,29 @@
     "components",
     "lib",
     "public",
-    "scripts",
+    "vocab/NOTICE",
+    "vocab/vocab.json.br",
+    "scripts/fetch-lsp.mjs",
+    "scripts/lib/is-main.mjs",
+    "scripts/lib/site-export.mjs",
+    "scripts/lib/slim-bundle.mjs",
+    "scripts/lib/slim-vocab.mjs",
+    "scripts/lib/vocab-pack.mjs",
     "next.config.ts",
     "postcss.config.mjs",
     "tsconfig.json",
     "CHANGELOG.md",
     "!public/data/*.json",
     "!**/*.test.*",
-    "!scripts/fixture-bundle.json",
-    "!scripts/generate-mock-bundle.mjs"
+    "!**/test-fixtures.ts"
   ],
   "packageManager": "pnpm@9.15.4",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "next dev",
-    "build": "pnpm codegen:specs && node scripts/generate-mock-bundle.mjs && node scripts/fetch-lsp.mjs && pnpm typecheck && next build",
+    "build": "pnpm codegen:specs && node scripts/generate-mock-bundle.mjs && node scripts/fetch-lsp.mjs && pnpm typecheck && next build && node scripts/prune-export.mjs",
     "typecheck": "tsrs --noEmit && tsrs --noEmit -p tsconfig.scripts.json",
     "lint": "oxlint --deny-warnings --report-unused-disable-directives",
     "fmt": "oxfmt",
@@ -58,6 +64,7 @@
     "codegen:specs": "node scripts/codegen-from-specs.mjs",
     "codegen:check": "node scripts/codegen-from-specs.mjs --check",
     "validate": "pnpm codegen:specs && pnpm check && pnpm build",
+    "prepack": "node scripts/codegen-from-specs.mjs --vocab-only && OPENTIDE_LSP_REQUIRED=1 node scripts/fetch-lsp.mjs",
     "prepublishOnly": "pnpm validate",
     "fetch:lsp": "node scripts/fetch-lsp.mjs"
   },
@@ -91,7 +98,6 @@
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "json-schema-to-typescript": "^16.0.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.96.0",
     "react-doctor": "^0.9.18",

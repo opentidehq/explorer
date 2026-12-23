@@ -21,14 +21,13 @@ import {
   normalizeRepoUrl,
   techniqueList,
 } from "./lib/corpus-fields.mjs";
+import { BUNDLE_VERSION, SIGNAL_OBJECTIVE_KEY } from "./lib/slim-bundle.mjs";
 import { collectCorpusValues, slimVocabIndex } from "./lib/slim-vocab.mjs";
+import { VOCAB_PACK, readVocabPack } from "./lib/vocab-pack.mjs";
 import { isMain } from "./lib/is-main.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-
-/** Bundle layout version: 0.2 drops the `models` and `signals` copies of `flatIndex`. */
-const BUNDLE_VERSION = "0.2.0";
 
 /**
  * A parsed corpus YAML document. Its shape differs across schema generations, so every
@@ -37,11 +36,7 @@ const BUNDLE_VERSION = "0.2.0";
  */
 /** @typedef {"threat" | "objective" | "signal" | "rule"} ObjectType */
 
-/**
- * Where an embedded signal's objective is kept. The spec gives `parent` to a signal's parent
- * signal, so the bundle never writes the objective there (lib/opentide/graph.ts reads both).
- */
-export const SIGNAL_OBJECTIVE_KEY = "_objective";
+export { SIGNAL_OBJECTIVE_KEY };
 
 /**
  * Deployment strategy per status: the statuses bundled with opentide
@@ -471,22 +466,19 @@ function runSchemaCodegen(corpusRoot) {
  * @param {unknown[]} objects
  */
 function writeSlimVocab(outDir, objects) {
-  const fullPath = path.join(outDir, "vocab.index.json");
   const slimPath = path.join(outDir, "explorer.vocab.json");
-  if (!fs.existsSync(fullPath)) {
+  const index = readVocabPack();
+  if (!index) {
     console.warn(
-      "vocab.index.json not found — explorer.vocab.json not written (run pnpm codegen:specs)",
+      `${VOCAB_PACK} not found — explorer.vocab.json not written (run pnpm codegen:specs)`,
     );
     fs.rmSync(slimPath, { force: true });
     return;
   }
-  const index = JSON.parse(fs.readFileSync(fullPath, "utf8"));
   const slim = slimVocabIndex(index, collectCorpusValues(objects));
   fs.writeFileSync(slimPath, JSON.stringify(slim));
-  /** @param {number} bytes */
-  const kb = (bytes) => `${Math.round(bytes / 1024)} KB`;
   console.log(
-    `Wrote explorer.vocab.json (${kb(fs.statSync(slimPath).size)} from ${kb(fs.statSync(fullPath).size)})`,
+    `Wrote explorer.vocab.json (${Math.round(fs.statSync(slimPath).size / 1024)} KB)`,
   );
 }
 
@@ -587,14 +579,15 @@ export function assembleBundle(files, options = {}) {
 
 /**
  * Exports this script does not write, removed from `public/data` so none is served beside
- * the bundle it writes: earlier layouts shipped the first three (the client derives search
- * and coverage itself now), and a visibility export (`opentide-explorer build` copies one)
+ * the bundle it writes: earlier layouts shipped the first four (the client derives search
+ * and coverage itself now, and reads the slim vocabulary), and a visibility export (`opentide-explorer build` copies one)
  * describes another corpus's log sources.
  */
 export const STALE_EXPORTS = [
   "explorer.search.json",
   "explorer.coverage.json",
   "vocab.att&ck.json",
+  "vocab.index.json",
   "explorer.visibility.json",
 ];
 
