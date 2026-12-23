@@ -17,11 +17,19 @@ import { pageTitle } from "@/lib/explorer/title";
 const LibraryView = dynamic(() =>
   import("@/components/library/library-view").then((m) => m.LibraryView),
 );
+const GraphView = dynamic(() =>
+  import("@/components/graph/graph-view").then((m) => m.GraphView),
+);
 const CoverageView = dynamic(() =>
   import("@/components/coverage/coverage-view").then((m) => m.CoverageView),
 );
-const TelemetryView = dynamic(() =>
-  import("@/components/telemetry/telemetry-view").then((m) => m.TelemetryView),
+const AttackView = dynamic(() =>
+  import("@/components/attack/attack-view").then((m) => m.AttackView),
+);
+const VisibilityView = dynamic(() =>
+  import("@/components/visibility/visibility-view").then(
+    (m) => m.VisibilityView,
+  ),
 );
 const ChecksView = dynamic(() =>
   import("@/components/checks/checks-view").then((m) => m.ChecksView),
@@ -30,20 +38,24 @@ const ObjectPane = dynamic(() =>
   import("@/components/object/object-pane").then((m) => m.ObjectPane),
 );
 const TechniquePane = dynamic(() =>
-  import("@/components/coverage/technique-pane").then((m) => m.TechniquePane),
+  import("@/components/attack/technique-pane").then((m) => m.TechniquePane),
 );
 const SourcePane = dynamic(() =>
-  import("@/components/telemetry/source-pane").then((m) => m.SourcePane),
+  import("@/components/visibility/source-pane").then((m) => m.SourcePane),
 );
 
 function ViewOf({ view }: { view: View }) {
   switch (view.page) {
     case "library":
       return <LibraryView view={view} />;
+    case "graph":
+      return <GraphView />;
     case "coverage":
-      return <CoverageView view={view} />;
-    case "telemetry":
-      return <TelemetryView />;
+      return <CoverageView />;
+    case "attack":
+      return <AttackView view={view} />;
+    case "visibility":
+      return <VisibilityView />;
     case "checks":
       return <ChecksView view={view} />;
     case "missing":

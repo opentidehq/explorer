@@ -1,8 +1,8 @@
 "use client";
 
 import { useCatalog } from "@/components/shell/explorer-state";
-import { SystemName } from "@/components/telemetry/telemetry-view";
-import { TlpBadge } from "@/components/telemetry/tlp-badge";
+import { SystemName } from "@/components/visibility/visibility-view";
+import { TlpBadge } from "@/components/visibility/tlp-badge";
 import { ObjectRows, PaneHead } from "@/components/ui/pane-parts";
 import { plural } from "@/components/ui/plural";
 import { platformLabel } from "@/lib/opentide/platforms";

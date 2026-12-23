@@ -52,7 +52,7 @@ const cellKey = (tactic: string, id: string) => `${tactic}/${id}`;
  * cell keeps a mark for each, so a gap among them is seen without opening it: a technique's
  * own colour never speaks for them.
  */
-export function CoverageMatrix({
+export function AttackMatrix({
   matrix,
   model,
   show,
@@ -155,7 +155,7 @@ export function CoverageMatrix({
 
   const hrefOf = (id: string) =>
     hrefFor({
-      view: { page: "coverage", matrix },
+      view: { page: "attack", matrix },
       open: { kind: "technique", id },
     });
   /** One handler for every cell: hundreds of `RouteLink`s would each follow the address. */

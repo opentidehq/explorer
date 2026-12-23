@@ -10,18 +10,20 @@ import { safeHttpUrl } from "@/lib/opentide/safe-href";
 
 const LABELS: Record<ViewName, string> = {
   library: "Library",
+  graph: "Graph",
+  attack: "ATT&CK",
   coverage: "Coverage",
-  telemetry: "Telemetry",
+  visibility: "Visibility",
   checks: "Checks",
 };
 
-/** The views this corpus has: no Telemetry without its export. */
+/** The views this corpus has: no Visibility without its export. */
 export function navItems(
   catalog: Catalog,
 ): Array<{ page: ViewName; label: string; view: View }> {
-  return VIEWS.filter((page) => page !== "telemetry" || catalog.visibility).map(
-    (page) => ({ page, label: LABELS[page], view: viewNamed(page) }),
-  );
+  return VIEWS.filter(
+    (page) => page !== "visibility" || catalog.visibility,
+  ).map((page) => ({ page, label: LABELS[page], view: viewNamed(page) }));
 }
 
 export const SITE = "https://opentide.org";

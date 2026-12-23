@@ -42,16 +42,16 @@ describe("hrefFor and parseRoute", () => {
       },
     ],
     [
-      "/coverage/?technique=T1003.001&matrix=ics",
+      "/attack/?technique=T1003.001&matrix=ics",
       {
-        view: { page: "coverage", matrix: "ics" },
+        view: { page: "attack", matrix: "ics" },
         open: { kind: "technique", id: "T1003.001" },
       },
     ],
     [
-      "/telemetry/?source=sentinel%3ASecurityEvent",
+      "/visibility/?source=sentinel%3ASecurityEvent",
       {
-        view: { page: "telemetry" },
+        view: { page: "visibility" },
         open: { kind: "source", key: "sentinel:SecurityEvent" },
       },
     ],
@@ -81,8 +81,8 @@ describe("hrefFor and parseRoute", () => {
       view: LIBRARY,
       open: openObject("rule", ID),
     });
-    expect(parse(`/?v=attack&o=${ID}`).view.page).toBe("coverage");
-    expect(parse("/?v=visibility").view.page).toBe("telemetry");
+    expect(parse(`/?v=attack&o=${ID}`).view.page).toBe("attack");
+    expect(parse("/?v=visibility").view.page).toBe("visibility");
   });
 
   it("says so when there is nothing at an address", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { LevelMark } from "@/components/coverage/level-mark";
+import { LevelMark } from "@/components/attack/level-mark";
 import { RouteLink, useCatalog } from "@/components/shell/explorer-state";
 import { OutIcon } from "@/components/shell/icons";
 import { Markdown } from "@/components/ui/markdown";

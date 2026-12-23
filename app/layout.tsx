@@ -10,8 +10,10 @@ import "@/styles/shell.css";
 import "@/styles/code.css";
 import "@/styles/library.css";
 import "@/styles/object.css";
+import "@/styles/graph.css";
+import "@/styles/attack.css";
 import "@/styles/coverage.css";
-import "@/styles/telemetry.css";
+import "@/styles/visibility.css";
 import "@/styles/checks.css";
 
 export function generateMetadata(): Metadata {

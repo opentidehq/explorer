@@ -24,10 +24,14 @@ function titleOf(catalog: Catalog, { view, open }: Route): string | null {
   switch (view.page) {
     case "library":
       return view.query.trim() || null;
+    case "graph":
+      return "Graph";
+    case "attack":
+      return "ATT&CK";
     case "coverage":
       return "Coverage";
-    case "telemetry":
-      return "Telemetry";
+    case "visibility":
+      return "Visibility";
     case "checks":
       return "Checks";
     case "missing":

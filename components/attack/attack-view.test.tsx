@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CoverageView } from "@/components/coverage/coverage-view";
-import { TechniquePane } from "@/components/coverage/technique-pane";
+import { AttackView } from "@/components/attack/attack-view";
+import { TechniquePane } from "@/components/attack/technique-pane";
 import {
   ExplorerProvider,
   useExplorer,
@@ -64,7 +64,7 @@ function Window() {
   const sequence = useExplorer((s) => s.sequence);
   return (
     <>
-      {view.page === "coverage" ? <CoverageView view={view} /> : null}
+      {view.page === "attack" ? <AttackView view={view} /> : null}
       {open?.kind === "technique" ? (
         <aside aria-label="Details">
           <TechniquePane key={open.id} id={open.id} />
@@ -76,7 +76,7 @@ function Window() {
   );
 }
 
-function show(address = "/coverage/") {
+function show(address = "/attack/") {
   window.history.replaceState(null, "", address);
   return render(
     <ExplorerProvider catalog={fixture()}>
@@ -162,15 +162,15 @@ describe("the matrix", () => {
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(second);
-    expect(address()).toBe("/coverage/");
+    expect(address()).toBe("/attack/");
     fireEvent.click(second!);
-    expect(address()).toBe("/coverage/?technique=T1078");
+    expect(address()).toBe("/attack/?technique=T1078");
     fireEvent.keyDown(second!, { key: "ArrowRight" });
     expect(document.activeElement?.closest("section")).toBe(
       tactic("Persistence"),
     );
     fireEvent.keyDown(second!, { key: "ArrowUp" });
-    expect(address()).toBe("/coverage/?technique=T1195");
+    expect(address()).toBe("/attack/?technique=T1195");
     fireEvent.keyDown(first!, { key: " " });
     expect(
       screen.getByRole("link", { name: /^Compromise Software/ }),
@@ -180,9 +180,9 @@ describe("the matrix", () => {
   it("leaves a click for a new tab to the browser", () => {
     show();
     const link = screen.getByRole("link", { name: /^Supply Chain/ });
-    expect(link.getAttribute("href")).toBe("/coverage/?technique=T1195");
+    expect(link.getAttribute("href")).toBe("/attack/?technique=T1195");
     fireEvent.click(link, { ctrlKey: true });
-    expect(address()).toBe("/coverage/");
+    expect(address()).toBe("/attack/");
   });
 });
 
@@ -216,7 +216,7 @@ describe("the list", () => {
 
 describe("the technique pane", () => {
   it("says what the library has for a technique, and lists it for j and k", () => {
-    show("/coverage/?technique=T1195.001");
+    show("/attack/?technique=T1195.001");
     const pane = screen.getByRole("complementary");
     expect(within(pane).getByRole("heading", { level: 1 }).textContent).toBe(
       "Supply Chain Compromise: Compromise Software Dependencies",
@@ -226,7 +226,7 @@ describe("the technique pane", () => {
       within(pane)
         .getByRole("link", { name: "Shai-Hulud" })
         .getAttribute("href"),
-    ).toBe(`/threats/${THREAT_ID}/?in=coverage`);
+    ).toBe(`/threats/${THREAT_ID}/?in=attack`);
     expect(
       within(pane)
         .getByRole("link", { name: /attack\.mitre\.org/ })
@@ -242,7 +242,7 @@ describe("the technique pane", () => {
     fireEvent.click(
       within(pane).getByRole("link", { name: "Supply Chain Compromise" }),
     );
-    expect(address()).toBe("/coverage/?technique=T1195");
+    expect(address()).toBe("/attack/?technique=T1195");
     expect(
       within(screen.getByRole("complementary")).getByText(
         "Nothing in this library names it.",
@@ -251,7 +251,7 @@ describe("the technique pane", () => {
   });
 
   it("answers for a technique the vocabulary does not have", async () => {
-    await act(async () => show("/coverage/?technique=T0000"));
+    await act(async () => show("/attack/?technique=T0000"));
     expect(screen.getByRole("complementary").textContent).toContain(
       "no such technique",
     );

@@ -7,7 +7,7 @@ import {
   useCatalog,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
-import { TlpBadge } from "@/components/telemetry/tlp-badge";
+import { TlpBadge } from "@/components/visibility/tlp-badge";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { useOpenKey } from "@/components/ui/pane-parts";
 import { usePaneSequence } from "@/components/ui/use-pane-sequence";
@@ -128,12 +128,12 @@ export function SystemName({ system }: { system: string }) {
  * The log sources the library declares and the ones its rules read: which of the first
  * nothing uses, which of the second nobody declared. Only with a visibility export.
  */
-export function TelemetryView() {
+export function VisibilityView() {
   const { visibility } = useCatalog();
-  return visibility ? <Telemetry visibility={visibility} /> : null;
+  return visibility ? <Sources visibility={visibility} /> : null;
 }
 
-function Telemetry({ visibility }: { visibility: VisibilityExport }) {
+function Sources({ visibility }: { visibility: VisibilityExport }) {
   const catalog = useCatalog();
   const { navigate } = useExplorerActions();
   const [show, setShow] = useViewMemory<TelemetryShow>(
@@ -152,7 +152,7 @@ function Telemetry({ visibility }: { visibility: VisibilityExport }) {
   const openKey = useOpenKey("source");
 
   const all = useMemo(() => telemetryRows(visibility), [visibility]);
-  usePaneSequence("telemetry", (open) => {
+  usePaneSequence("visibility", (open) => {
     const row =
       open.kind === "source"
         ? all.find(({ key }) => key === open.key)
@@ -195,7 +195,7 @@ function Telemetry({ visibility }: { visibility: VisibilityExport }) {
   };
 
   return (
-    <section className="fill" aria-label="Telemetry">
+    <section className="fill" aria-label="Log sources">
       <div className="toolbar">
         <div className="toolbar-row wv-tools">
           <FilterBox

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { LevelMark } from "@/components/coverage/level-mark";
+import { LevelMark } from "@/components/attack/level-mark";
 import { RouteLink } from "@/components/shell/explorer-state";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import {

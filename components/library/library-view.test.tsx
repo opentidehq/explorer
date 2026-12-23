@@ -140,7 +140,7 @@ describe("walking the list", () => {
     await press("ArrowDown");
     expect(opened()).toBe("Axios supply chain compromise");
     // On a link of the bar the arrow is not the list's.
-    screen.getAllByRole("link", { name: "Coverage" })[0]!.focus();
+    screen.getAllByRole("link", { name: "ATT&CK" })[0]!.focus();
     await press("ArrowDown");
     expect(opened()).toBe("Axios supply chain compromise");
   });

@@ -80,7 +80,7 @@ export function routeIn(
 ): Route {
   const route = parseRoute(location, (id) => getType(catalog.graph, id));
   const { view, open } = route;
-  if (view.page === "telemetry" && !catalog.visibility) {
+  if (view.page === "visibility" && !catalog.visibility) {
     return { view: { page: "missing" }, open: null };
   }
   if (open?.kind === "object") {

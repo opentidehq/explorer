@@ -23,8 +23,8 @@ vi.mock("@/components/object/object-pane", () => ({
     <button type="button">Opened {open.id}</button>
   ),
 }));
-vi.mock("@/components/coverage/coverage-view", () => ({
-  CoverageView: () => <h1>The matrix</h1>,
+vi.mock("@/components/attack/attack-view", () => ({
+  AttackView: () => <h1>The matrix</h1>,
 }));
 vi.mock("@/components/checks/checks-view", () => ({
   ChecksView: () => <h1>The findings</h1>,
@@ -86,7 +86,7 @@ describe("the frame", () => {
   it("keeps each view's place while another is shown", async () => {
     openWindow(makeLibrary(), "/?q=ticket");
     fireEvent.click(await row("Golden ticket"));
-    fireEvent.click(bar().getByRole("link", { name: "Coverage" }));
+    fireEvent.click(bar().getByRole("link", { name: "ATT&CK" }));
     expect(await screen.findByText("The matrix")).toBeTruthy();
     expect(pane()).toBeNull();
     // The new view has the focus, as a new page would.
@@ -153,7 +153,7 @@ describe("the keys", () => {
   it("change the view, and are listed with ?", async () => {
     openWindow(makeLibrary());
     await row("Golden ticket");
-    await press("2");
+    await press("3");
     expect(await screen.findByText("The matrix")).toBeTruthy();
     await press("?");
     expect(
@@ -167,7 +167,7 @@ describe("the keys", () => {
     screen
       .getByRole("combobox", { name: "Search and filter the library" })
       .focus();
-    await press("2");
+    await press("3");
     await press("j");
     expect(address()).toBe("/");
     (document.activeElement as HTMLElement).blur();

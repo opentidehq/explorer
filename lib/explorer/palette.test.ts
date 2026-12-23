@@ -25,7 +25,7 @@ describe("the palette", () => {
     const labels = sections[1]!.entries.map(({ label }) => label);
     expect(labels).toContain("Coverage");
     // This library has no telemetry export.
-    expect(labels).not.toContain("Telemetry");
+    expect(labels).not.toContain("Visibility");
   });
 
   it("counts the threats nothing detects, and leaves them out when there are none", () => {

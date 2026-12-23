@@ -9,10 +9,17 @@ import { UUID_RE } from "@/lib/opentide/uuid";
  *
  * An open object is the path, `/rules/<uuid>/`, which the build writes a page for; the view
  * beside it is then in `in` and the view's own parameters. Without one the path is the
- * view's: `/`, `/coverage/`, `/telemetry/`, `/checks/`.
+ * view's: `/`, `/graph/`, `/attack/`, `/coverage/`, `/visibility/`, `/checks/`.
  */
 
-export const VIEWS = ["library", "coverage", "telemetry", "checks"] as const;
+export const VIEWS = [
+  "library",
+  "graph",
+  "attack",
+  "coverage",
+  "visibility",
+  "checks",
+] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 /** The library as rows of names, or as marks in the water. */
@@ -68,8 +75,10 @@ export interface LibraryView {
 
 export type View =
   | LibraryView
-  | { page: "coverage"; matrix: Matrix }
-  | { page: "telemetry" }
+  | { page: "graph" }
+  | { page: "attack"; matrix: Matrix }
+  | { page: "coverage" }
+  | { page: "visibility" }
   /** `code`: the only finding code shown. */
   | { page: "checks"; code: string | null }
   | { page: "missing" };
@@ -130,9 +139,11 @@ export function viewNamed(page: ViewName): View {
   switch (page) {
     case "library":
       return LIBRARY;
-    case "coverage":
+    case "attack":
       return { page, matrix: "enterprise" };
-    case "telemetry":
+    case "graph":
+    case "coverage":
+    case "visibility":
       return { page };
     case "checks":
       return { page, code: null };
@@ -183,12 +194,14 @@ function parseView(page: ViewName, params: URLSearchParams): View {
         group: oneOf(GROUPS, params.get("by")) ?? LIBRARY.group,
         sort: parseSort(params.get("sort")),
       };
-    case "coverage":
+    case "attack":
       return {
         page,
         matrix: oneOf(MATRICES, params.get("matrix")) ?? "enterprise",
       };
-    case "telemetry":
+    case "graph":
+    case "coverage":
+    case "visibility":
       return { page };
     case "checks":
       return { page, code: params.get("code") || null };
@@ -202,9 +215,7 @@ function legacyRoute(
   params: URLSearchParams,
   typeOf: (id: string) => ObjectType | null,
 ): Route | null {
-  const page = { attack: "coverage", visibility: "telemetry" }[
-    params.get("v") ?? ""
-  ] as ViewName | undefined;
+  const page = oneOf(["attack", "visibility"] as const, params.get("v"));
   const id = params.get("o");
   if (!page && !id) return null;
   const view = parseView(page ?? "library", params);
@@ -272,13 +283,15 @@ function writeView(view: View, params: URLSearchParams): void {
       }
       return;
     }
-    case "coverage":
+    case "attack":
       if (view.matrix !== "enterprise") params.set("matrix", view.matrix);
       return;
     case "checks":
       if (view.code) params.set("code", view.code);
       return;
-    case "telemetry":
+    case "graph":
+    case "coverage":
+    case "visibility":
     case "missing":
   }
 }

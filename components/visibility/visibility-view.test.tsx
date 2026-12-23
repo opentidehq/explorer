@@ -4,8 +4,8 @@ import {
   ExplorerProvider,
   useExplorer,
 } from "@/components/shell/explorer-state";
-import { SourcePane } from "@/components/telemetry/source-pane";
-import { TelemetryView } from "@/components/telemetry/telemetry-view";
+import { SourcePane } from "@/components/visibility/source-pane";
+import { VisibilityView } from "@/components/visibility/visibility-view";
 import { buildCatalog } from "@/lib/explorer/catalog";
 import { hrefFor } from "@/lib/explorer/route";
 import {
@@ -32,7 +32,7 @@ function Window() {
   const sequence = useExplorer((s) => s.sequence);
   return (
     <>
-      {view.page === "telemetry" ? <TelemetryView /> : null}
+      {view.page === "visibility" ? <VisibilityView /> : null}
       {open?.kind === "source" ? (
         <aside aria-label="Details">
           <SourcePane key={open.key} sourceKey={open.key} />
@@ -44,7 +44,7 @@ function Window() {
   );
 }
 
-function show(changes: Record<string, unknown> = {}, address = "/telemetry/") {
+function show(changes: Record<string, unknown> = {}, address = "/visibility/") {
   window.history.replaceState(null, "", address);
   render(
     <ExplorerProvider
@@ -69,7 +69,7 @@ const press = (name: RegExp) =>
 
 beforeEach(() => window.history.replaceState(null, "", "/"));
 
-describe("TelemetryView", () => {
+describe("VisibilityView", () => {
   it("lists what nobody declared first, with what uses each and the TLP", () => {
     show();
     expect(names()).toEqual([
@@ -150,7 +150,7 @@ describe("TelemetryView", () => {
     fireEvent.keyDown(first!, { key: "ArrowDown" });
     expect(document.activeElement?.textContent).toBe("SecurityEvent");
     expect(screen.getByTestId("address").textContent).toBe(
-      "/telemetry/?source=sentinel%3ASecurityEvent",
+      "/visibility/?source=sentinel%3ASecurityEvent",
     );
     fireEvent.keyDown(document.activeElement!, { key: "End" });
     expect(document.activeElement?.textContent).toBe("Contoso_Audit_CL");
@@ -161,7 +161,7 @@ const pane = () => screen.getByRole("complementary");
 
 describe("SourcePane", () => {
   it("lists what reads a log source and its columns", () => {
-    show({}, "/telemetry/?source=sentinel:SecurityEvent");
+    show({}, "/visibility/?source=sentinel:SecurityEvent");
     expect(pane().textContent).toContain("1 rule depends on it.");
     expect(pane().textContent).toContain("Windows security events.");
     expect(
@@ -172,7 +172,7 @@ describe("SourcePane", () => {
   });
 
   it("tells a rule that reads it from one through a signal", () => {
-    show({}, "/telemetry/?source=splunk:WinEventLog:Security");
+    show({}, "/visibility/?source=splunk:WinEventLog:Security");
     expect(
       within(pane()).getByRole("heading", { name: /through a signal/ }),
     ).toBeTruthy();
@@ -192,7 +192,7 @@ describe("SourcePane", () => {
           },
         ],
       },
-      "/telemetry/?source=sentinel:SigninLogs",
+      "/visibility/?source=sentinel:SigninLogs",
     );
     expect(pane().textContent).toContain("nobody declared it");
     expect(pane().textContent).toContain("configurations.sentinel.query");
@@ -203,7 +203,7 @@ describe("SourcePane", () => {
       {
         undeclared: [{ system: "", name: "X", rules: ["not-here"] }],
       },
-      "/telemetry/?source=:X",
+      "/visibility/?source=:X",
     );
     expect(within(pane()).getByText("not-here").tagName).toBe("CODE");
     fireEvent.click(within(pane()).getByRole("link", { name: "Close" }));
@@ -211,7 +211,7 @@ describe("SourcePane", () => {
   });
 
   it("answers for a log source of no such name", () => {
-    show({}, "/telemetry/?source=sentinel:Gone");
+    show({}, "/visibility/?source=sentinel:Gone");
     expect(pane().textContent).toContain("Nothing in this library declares");
   });
 });

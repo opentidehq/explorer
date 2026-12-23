@@ -121,11 +121,13 @@ function commands(catalog: Catalog): PaletteEntry[] {
         ]
       : []),
     go("map", "Library as a map", { view: { ...LIBRARY, layout: "map" } }),
+    go("graph", "Graph", { view: viewNamed("graph") }),
+    go("attack", "ATT&CK", { view: viewNamed("attack"), open: null }),
     go("coverage", "Coverage", { view: viewNamed("coverage"), open: null }),
     ...(catalog.visibility
       ? [
-          go("telemetry", "Telemetry", {
-            view: viewNamed("telemetry"),
+          go("visibility", "Visibility", {
+            view: viewNamed("visibility"),
             open: null,
           }),
         ]
