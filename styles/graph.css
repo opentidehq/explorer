@@ -236,6 +236,11 @@
   text-decoration: none;
   --acc: var(--sun);
 }
+/* On a disc, where the lines are faint until something is lit. */
+[data-discs]:not(:has([data-faint]))
+  .gr-label:not(:hover, [aria-current], [tabindex="0"]) {
+  background: none;
+}
 .gr-label[data-side="right"] {
   text-align: left;
 }
@@ -257,6 +262,26 @@
 .gr-label[aria-current] {
   background: #fff;
   color: var(--blue);
+}
+/* The name of a cluster, standing on its disc. */
+.gr-head {
+  position: absolute;
+  z-index: 1;
+  height: 24px;
+  padding: 3px 0;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.gr-head .n {
+  color: var(--sky);
+  font-weight: 500;
+}
+.gr-head:hover {
+  background: var(--lift);
 }
 .gr-wait {
   position: absolute;
@@ -446,6 +471,18 @@
 }
 .gr-panel-button[aria-pressed="true"]:hover {
   background: var(--lift);
+}
+.gr-group {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mut);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.gr-group select {
+  color: var(--ink);
 }
 .gr-by {
   flex: none;

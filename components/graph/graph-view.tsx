@@ -44,8 +44,12 @@ import {
 import { useViewMemory } from "@/lib/explorer/view-memory";
 import { countLabel, libraryPaths } from "@/lib/graph/analysis";
 import { walkedTo } from "@/lib/graph/around";
-import { overviewModel, type OverviewCluster } from "@/lib/graph/overview";
-import { relationGraph } from "@/lib/graph/relations";
+import {
+  groupedOverview,
+  overviewModel,
+  type OverviewCluster,
+} from "@/lib/graph/overview";
+import { relationGraph, type Relation } from "@/lib/graph/relations";
 import { getType } from "@/lib/opentide/graph";
 import { OBJECT_TYPES } from "@/lib/opentide/types";
 import { searchCatalog } from "@/lib/search/engine";
@@ -93,17 +97,18 @@ function useKinds(): ReadonlyMap<GraphKind, number> {
 
 function useOverview(view: View) {
   const catalog = useCatalog();
-  const { hide } = view;
+  const { hide, by } = view;
   return useMemo(() => {
     const hidden = new Set<string>(hide);
-    return overviewModel(
-      relationGraph(catalog),
-      OBJECT_TYPES.filter((type) => !hidden.has(type)).flatMap((type) =>
-        catalog.byType[type].map(({ uuid }) => uuid),
-      ),
-      (relation) => !hidden.has(relation),
+    const graph = relationGraph(catalog);
+    const ids = OBJECT_TYPES.filter((type) => !hidden.has(type)).flatMap(
+      (type) => catalog.byType[type].map(({ uuid }) => uuid),
     );
-  }, [catalog, hide]);
+    const shows = (relation: Relation) => !hidden.has(relation);
+    return by === "links"
+      ? overviewModel(graph, ids, shows)
+      : groupedOverview(catalog, graph, ids, shows, by);
+  }, [catalog, hide, by]);
 }
 
 /** Where the reader came from, kept while they look at another view. */
@@ -279,7 +284,7 @@ export function GraphView({ view }: { view: View }) {
             <OverviewView
               view={view}
               model={overview}
-              modelKey={hide.join(".")}
+              modelKey={`${view.by} ${hide.join(".")}`}
               paths={paths}
               matches={matches}
               highlight={highlight}
@@ -318,9 +323,10 @@ export function GraphView({ view }: { view: View }) {
                     (a, b) => paths.counts.through(b) - paths.counts.through(a),
                   )
                   .slice(0, 10)
-              : overview.clusters
-                  .flatMap(({ ids }) => ids.slice(0, 3))
+              : [...overview.degree]
+                  .toSorted((a, b) => b[1] - a[1])
                   .slice(0, 10)
+                  .map(([id]) => id)
             ).map((id) => (
               <li key={id}>
                 <DetectionMark state={detectionOf(catalog.graph, id)} />

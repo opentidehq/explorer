@@ -78,7 +78,10 @@ export function valueLabel(by: Dimension, value: string): string {
 }
 
 /** The order a dimension has of its own; the others go by size. */
-function ownOrder(catalog: Catalog, by: Dimension): readonly string[] | null {
+export function groupOrder(
+  catalog: Catalog,
+  by: Dimension,
+): readonly string[] | null {
   switch (by) {
     case "stage":
       return killChainSteps(catalog.vocab);
@@ -191,7 +194,7 @@ export function sortBreakdown(
   by: Dimension,
   sort: ColumnSort | null,
 ): BreakdownRow[] {
-  const order = ownOrder(catalog, by);
+  const order = groupOrder(catalog, by);
   const place = new Map(order?.map((value, i) => [value, i]));
   const standard = (a: BreakdownRow, b: BreakdownRow) =>
     (place.get(a.value) ?? place.size) - (place.get(b.value) ?? place.size) ||

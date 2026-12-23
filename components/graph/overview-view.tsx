@@ -31,10 +31,12 @@ import { detectionOf } from "@/lib/explorer/detection";
 import { openObject, type GraphView } from "@/lib/explorer/route";
 import { countLabel, type LibraryPaths } from "@/lib/graph/analysis";
 import { drawnAs } from "@/lib/graph/around";
-import { boundsOf, type Box, type Point } from "@/lib/graph/geometry";
+import { discLayout, type Disc } from "@/lib/graph/discs";
+import { boundsOf, overlaps, type Box, type Point } from "@/lib/graph/geometry";
 import { chosenLabels, type Labelled } from "@/lib/graph/labels";
 import {
   clusterInput,
+  clusterName,
   placesById,
   type OverviewCluster,
   type OverviewModel,
@@ -66,12 +68,31 @@ const MOST_LABELS = 180;
 const ZOOM = { min: 0.05, max: 3 };
 /** Fitted into its place, with room at the edges for the names beside the outermost marks. */
 const FIT = { min: ZOOM.min, max: 1.2 };
+/** One cluster, near enough that its names are written. */
+const CLOSE = { min: ZOOM.min, max: 2 };
 const NAMES = { x: 100, y: 40 };
+const EDGES = { x: 12, y: 16 };
+/* The size of `.gr-head`. */
+const HEAD = "600 13px";
+const HEAD_HEIGHT = 24;
+const headWidth = ({ width }: Measure, { value, ids }: OverviewCluster) =>
+  Math.ceil(width(`${value?.label} ${ids.length}`, HEAD)) + 16;
+/** What the bars and the list leave of the window; a phone scrolls down two views of it. */
+const sheetSize = () => {
+  const { innerWidth, innerHeight } = window;
+  return innerWidth > innerHeight
+    ? { width: innerWidth - 350, height: innerHeight - 200 }
+    : { width: innerWidth - 24, height: 2 * (innerHeight - 280) };
+};
 const SMALL = 700;
 const NEAR_ENOUGH = 0.6;
 const NEAR = 6;
 
-type Places = ReadonlyMap<string, Point>;
+interface Places {
+  marks: ReadonlyMap<string, Point>;
+  /** Where the clusters are discs, one for each. */
+  discs: readonly Disc[];
+}
 
 const layouts = new WeakMap<Catalog, Map<string, Promise<Places>>>();
 
@@ -95,17 +116,34 @@ function usePlaces(model: OverviewModel, key: string): Places | null {
     if (!known) layouts.set(catalog, (known = new Map()));
     let places = known.get(key);
     if (!places) {
-      const { innerWidth, innerHeight } = window;
-      places = layOut({
-        clusters: model.clusters.map((cluster) =>
-          clusterInput(cluster, (id) => {
-            const { width, height } = labelRoom(measure, nameOf(catalog, id));
-            return { width: width + 10, height: height + 24 };
-          }),
-        ),
-        // Of the window, not of the view: opening an object must not move everything.
-        aspect: innerWidth > innerHeight ? 1.6 : 0.62,
-      }).then((layout) => placesById(model, layout));
+      // Of the window, not of the view: opening an object must not move everything.
+      if (model.clusters[0]?.value) {
+        const { discs, places: at } = discLayout(
+          model.clusters.map((cluster) => ({
+            count: cluster.ids.length,
+            name: { width: headWidth(measure, cluster), height: HEAD_HEIGHT },
+          })),
+          sheetSize(),
+        );
+        places = Promise.resolve({
+          discs,
+          marks: new Map(
+            model.clusters.flatMap(({ ids }, c) =>
+              ids.map((id, i) => [id, at[c]![i]!] as const),
+            ),
+          ),
+        });
+      } else {
+        places = layOut({
+          clusters: model.clusters.map((cluster) =>
+            clusterInput(cluster, (id) => {
+              const { width, height } = labelRoom(measure, nameOf(catalog, id));
+              return { width: width + 10, height: height + 24 };
+            }),
+          ),
+          aspect: window.innerWidth > window.innerHeight ? 1.6 : 0.62,
+        }).then((layout) => ({ marks: placesById(model, layout), discs: [] }));
+      }
       known.set(key, places);
     }
     let gone = false;
@@ -121,11 +159,15 @@ function usePlaces(model: OverviewModel, key: string): Places | null {
 
 const radiusOf = (degree: number) => Math.min(11, 4 + Math.sqrt(degree) * 1.2);
 
+/** Marks get smaller with the drawing, but slower: in a disc less so, as they must not touch. */
+const shrinkAt = (zoom: number, inDiscs: boolean) =>
+  Math.min(1, inDiscs ? 0.4 + zoom * 0.8 : 0.45 + zoom * 0.9);
+
 type On = { node: string } | { link: GraphLink };
 
 /**
- * Every chain of the library at once: a mark for each object, coloured by how far detection
- * gets, the attacks running to the right. As many names as fit are written; closer up, more.
+ * The whole library at once: a mark for each object, coloured by how far detection gets, in
+ * clusters by what the reader chose. As many names as fit are written; closer up, more.
  */
 export function OverviewView({
   view,
@@ -158,13 +200,15 @@ export function OverviewView({
   const places = usePlaces(model, modelKey);
   const labels = useRef<HTMLDivElement>(null);
   const minimap = useRef<HTMLCanvasElement>(null);
+  /** The cluster whose name is pointed at. */
+  const [headed, setHeaded] = useState<OverviewCluster | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [pointed, setPointed] = useState<(Point & { on: On }) | null>(null);
 
   const marks = useMemo(() => {
     if (!places) return [];
     // The most linked are named first, and drawn last.
-    return [...places]
+    return [...places.marks]
       .map(([id, { x, y }]) => ({
         id,
         x,
@@ -181,17 +225,27 @@ export function OverviewView({
     () => new Map(marks.map((mark) => [mark.id, mark])),
     [marks],
   );
+  const discs = places?.discs;
+  const inDiscs = Boolean(discs?.length);
+  const edges = inDiscs ? EDGES : NAMES;
   const bounds = useMemo<Box>(
     () =>
       boundsOf(
-        marks.map(({ x, y, width, height, radius }) => ({
-          x: x - width / 2,
-          y: y - radius,
-          width,
-          height: height + 2 * radius,
-        })),
+        discs?.length
+          ? discs.map(({ x, y, radius, width, head }) => ({
+              x: x - width / 2,
+              y: y - radius - head,
+              width,
+              height: 2 * radius + head,
+            }))
+          : marks.map(({ x, y, width, height, radius }) => ({
+              x: x - width / 2,
+              y: y - radius,
+              width,
+              height: height + 2 * radius,
+            })),
       ),
-    [marks],
+    [marks, discs],
   );
   const minimapMarks = useMemo(
     () =>
@@ -207,14 +261,15 @@ export function OverviewView({
   const { hide } = view;
   const drawn = useMemo(() => {
     const shows = (relation: Relation) => !hide.includes(relation);
-    return model.clusters.flatMap(({ links }) =>
-      links.map((link) => ({ link, relation: drawnAs(link, shows)! })),
-    );
+    return model.links.map((link) => ({
+      link,
+      relation: drawnAs(link, shows)!,
+    }));
   }, [model, hide]);
 
   const on = pointed && "node" in pointed.on ? pointed.on.node : null;
   const onLink = pointed && "link" in pointed.on ? pointed.on.link : null;
-  const hub = on ?? (onLink || highlight ? null : selected);
+  const hub = on ?? (onLink || headed || highlight ? null : selected);
   /** What stands out, and everything linked to it. */
   const lit = useMemo(() => {
     if (onLink) return new Set([onLink.source, onLink.target]);
@@ -226,8 +281,8 @@ export function OverviewView({
       }
       return near;
     }
-    return highlight ?? matches;
-  }, [catalog, hub, onLink, markOf, highlight, matches]);
+    return headed ? new Set(headed.having) : (highlight ?? matches);
+  }, [catalog, hub, onLink, markOf, headed, highlight, matches]);
 
   const rendered = useRef(1);
   const stage = useStage({
@@ -251,11 +306,18 @@ export function OverviewView({
         centre: null,
       });
       if (!pen) return 0;
-      const shrink = Math.min(1, 0.45 + zoom * 0.9);
+      const shrink = shrinkAt(zoom, inDiscs);
       const at = (mark: Point) => ({
         x: mark.x * zoom + x,
         y: mark.y * zoom + y,
       });
+      for (const disc of discs ?? []) {
+        const place = at(disc);
+        pen.beginPath();
+        pen.arc(place.x, place.y, disc.radius * zoom, 0, 2 * Math.PI);
+        pen.fillStyle = "#0a24ac";
+        pen.fill();
+      }
       const lines: DrawnLink[] = [];
       let near = 0;
       for (const { link, relation } of drawn) {
@@ -301,13 +363,21 @@ export function OverviewView({
           strength: own
             ? 1
             : lit === null
-              ? 0.45
+              ? inDiscs
+                ? // From disc to disc they are many: they show that there are some.
+                  0.12
+                : 0.45
               : hub === null && found
                 ? 0.6
                 : 0.13,
         });
       }
-      drawLinks(pen, lines, 1, near < 900 || zoom > 0.8);
+      drawLinks(
+        pen,
+        lines,
+        1,
+        (near < 900 && !(inDiscs && lit === null)) || zoom > 0.8,
+      );
       for (let i = marks.length - 1; i >= 0; i -= 1) {
         const mark = marks[i]!;
         const place = at(mark);
@@ -351,7 +421,14 @@ export function OverviewView({
     };
     // On a phone all of it is a speck: there it starts at the most linked object.
     const whole = () => {
-      const all = fitted(bounds, size, FIT, NAMES);
+      const all = fitted(bounds, size, FIT, edges);
+      if (inDiscs) {
+        const wide = fitted({ ...bounds, height: 1 }, size, FIT, edges);
+        // There the discs start at their top, as wide as fits.
+        return size.width < SMALL && wide.zoom > all.zoom
+          ? { ...wide, y: edges.y - bounds.y * wide.zoom }
+          : all;
+      }
       return size.width < SMALL && all.zoom < NEAR_ENOUGH
         ? centred(marks[0]!, size, NEAR_ENOUGH)
         : all;
@@ -372,15 +449,31 @@ export function OverviewView({
     // oxlint-disable-next-line react/exhaustive-deps
   }, [bounds, size, marks, selected]);
 
-  useEffect(() => {
-    if (!cluster || !size.width) return;
-    const boxes = cluster.cluster.ids.flatMap((id) => {
+  const goToCluster = (asked: OverviewCluster) => {
+    const disc = discs?.[model.clusters.indexOf(asked)];
+    if (disc) {
+      const { x, y, radius, head } = disc;
+      const box = {
+        x: x - radius,
+        y: y - radius - head,
+        width: 2 * radius,
+        height: 2 * radius + head,
+      };
+      stage.goTo(fitted(box, size, CLOSE, EDGES));
+      return;
+    }
+    const { ids } = asked;
+    const boxes = ids.flatMap((id) => {
       const mark = markOf.get(id);
       return mark
         ? [{ x: mark.x - 70, y: mark.y - 20, width: 140, height: 60 }]
         : [];
     });
-    stage.goTo(fitted(boundsOf(boxes), size, FIT, NAMES));
+    stage.goTo(fitted(boundsOf(boxes), size, CLOSE, NAMES));
+  };
+  useEffect(() => {
+    if (!cluster || !size.width) return;
+    goToCluster(cluster.cluster);
     // Asked for once; what changes later does not ask again.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [cluster]);
@@ -393,9 +486,30 @@ export function OverviewView({
       : selected && markOf.has(selected)
         ? selected
         : (marks[0]?.id ?? null);
+  /** The names of the clusters: the larger one where two would cover each other. */
+  const heads = useMemo(() => {
+    const { zoom } = sight;
+    const shown: Array<Box & { cluster: OverviewCluster }> = [];
+    const bySize = (discs ?? [])
+      .map((disc, i) => ({ disc, cluster: model.clusters[i]! }))
+      .toSorted((a, b) => b.disc.radius - a.disc.radius);
+    for (const { disc, cluster: own } of bySize) {
+      const width = headWidth(measure, own);
+      const box = {
+        x: disc.x * zoom - width / 2,
+        y: (disc.y - disc.radius) * zoom - HEAD_HEIGHT,
+        width,
+        height: HEAD_HEIGHT,
+      };
+      if (!shown.some((other) => overlaps(box, other))) {
+        shown.push({ ...box, cluster: own });
+      }
+    }
+    return shown;
+  }, [discs, sight, model, measure]);
   const named = useMemo(() => {
     const { zoom, box } = sight;
-    const shrink = Math.min(1, 0.45 + zoom * 0.9);
+    const shrink = shrinkAt(zoom, inDiscs);
     const always = new Set([active, on, selected].filter((id) => id !== null));
     const important = (id: string) =>
       always.has(id) ? 0 : lit?.has(id) ? 1 : 2;
@@ -415,8 +529,23 @@ export function OverviewView({
       { width: box.width * zoom, height: box.height * zoom },
       always,
       MOST_LABELS,
+      heads.map((head) => ({
+        ...head,
+        x: head.x - box.x * zoom,
+        y: head.y - box.y * zoom,
+      })),
+      inDiscs && !lit ? 0 : undefined,
+      // The discs fill their place: what goes beyond them would be cut off.
+      inDiscs
+        ? {
+            x: (bounds.x - box.x) * zoom,
+            y: (bounds.y - box.y) * zoom,
+            width: bounds.width * zoom,
+            height: bounds.height * zoom,
+          }
+        : null,
     );
-  }, [marks, sight, active, on, selected, lit]);
+  }, [marks, sight, active, on, selected, lit, heads, inDiscs, bounds]);
   useLayoutEffect(() => {
     rendered.current = sight.zoom;
     stage.repaint();
@@ -431,7 +560,7 @@ export function OverviewView({
       y: event.clientY - top,
     });
     const { zoom } = now.current;
-    const shrink = Math.min(1, 0.45 + zoom * 0.9);
+    const shrink = shrinkAt(zoom, inDiscs);
     let best: On | null = null;
     let near = narrow ? 22 : NEAR + 3;
     for (const mark of marks) {
@@ -533,7 +662,7 @@ export function OverviewView({
     toFocus.current = null;
     element.focus({ preventScroll: true });
   });
-  const all = () => stage.glide(fitted(bounds, size, FIT, NAMES));
+  const all = () => stage.glide(fitted(bounds, size, FIT, edges));
   const boxes = useMemo(
     () =>
       new Map(
@@ -578,7 +707,7 @@ export function OverviewView({
         className="gr-stage"
         ref={host}
         role="group"
-        aria-label="Every chain of the library"
+        aria-label="The whole library"
         data-on={pointed ? "" : undefined}
       >
         <canvas ref={stage.canvas} className="gr-canvas" />
@@ -587,7 +716,38 @@ export function OverviewView({
             Placing {marks.length || model.degree.size} objects
           </p>
         )}
-        <div className="gr-labels" ref={labels}>
+        <div
+          className="gr-labels"
+          ref={labels}
+          data-discs={inDiscs ? "" : undefined}
+        >
+          {heads.map(({ x, y, width, cluster: group }) => {
+            return (
+              <button
+                key={group.value!.key}
+                type="button"
+                className="gr-head"
+                title={
+                  group.having.length > group.ids.length
+                    ? `${group.ids.length} stand here, ${group.having.length} have it`
+                    : undefined
+                }
+                style={{ left: x, top: y, width }}
+                onPointerEnter={(event) => {
+                  if (event.pointerType !== "touch") setHeaded(group);
+                }}
+                onPointerLeave={() => setHeaded(null)}
+                onFocus={(event) => {
+                  if (event.target.matches(":focus-visible")) setHeaded(group);
+                }}
+                onBlur={() => setHeaded(null)}
+                onClick={() => goToCluster(group)}
+              >
+                {clusterName(group, (id) => nameOf(catalog, id))}{" "}
+                <span className="n">{group.ids.length}</span>
+              </button>
+            );
+          })}
           {named.map(({ id, side, left, top }) => {
             const mark = markOf.get(id)!;
             const { zoom, box } = sight;

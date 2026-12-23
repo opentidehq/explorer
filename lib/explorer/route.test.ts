@@ -114,6 +114,10 @@ describe("hrefFor and parseRoute", () => {
     ],
     ["/graph/", { view: graphView("overview"), open: null }],
     [
+      "/graph/?by=surface",
+      { view: { ...graphView("overview"), by: "surface" }, open: null },
+    ],
+    [
       "/graph/?q=stage%3Adelivery&hide=objective.rule.form&caught=objective",
       {
         view: {

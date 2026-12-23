@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { makeCatalog } from "@/lib/explorer/test-fixtures";
 import { overlaps } from "@/lib/graph/geometry";
 import { chained, idOf } from "@/lib/graph/graph-fixtures";
 import { chosenLabels, type Labelled } from "@/lib/graph/labels";
-import { clusterInput, overviewModel, placesById } from "@/lib/graph/overview";
+import {
+  clusterInput,
+  groupedOverview,
+  overviewModel,
+  placesById,
+} from "@/lib/graph/overview";
 import { layOut } from "@/lib/graph/overview-client";
 import { overviewLayout, packed } from "@/lib/graph/overview-layout";
 import { relationGraph } from "@/lib/graph/relations";
@@ -70,6 +76,66 @@ describe("the library as clusters", () => {
       }
     });
     expect(placesById(model, overviewLayout(input))).toEqual(places);
+  });
+});
+
+describe("the library by a value", () => {
+  const threat = (name: string, surface: string[], links: string[] = []) => ({
+    id: idOf(name),
+    type: "threat" as const,
+    name,
+    body: {
+      criticality: name === "t4" ? "Low" : "High",
+      threat: {
+        surface,
+        chaining: links.map((to) => ({
+          relation: "sequence::preceeds",
+          vector: idOf(to),
+        })),
+      },
+    },
+  });
+  const catalog = makeCatalog(
+    [
+      threat(
+        "t1",
+        ["Cloud::AWS", "OS::Windows::Server", "OS::Windows"],
+        ["t2", "t3"],
+      ),
+      threat("t2", ["OS::Windows"]),
+      threat("t3", ["Cloud::AWS::Storage", "OS::Windows"]),
+      threat("t4", []),
+    ],
+    { [idOf("t1")]: { "sequence::preceeds": [idOf("t2"), idOf("t3")] } },
+  );
+  const ids = catalog.byType.threat.map(({ uuid }) => uuid);
+  const by = (value: "surface" | "criticality", shown = true) =>
+    groupedOverview(catalog, relationGraph(catalog), ids, () => shown, value);
+
+  it("draws each object once, under what it names most, and says who else has it", () => {
+    const { clusters, alone } = by("surface");
+    expect(clusters.map(({ value, ids: own }) => [value!.label, own])).toEqual([
+      ["OS › Windows", [idOf("t1"), idOf("t2")]],
+      ["Cloud › AWS", [idOf("t3")]],
+      ["No surface", [idOf("t4")]],
+    ]);
+    expect(clusters.map(({ having }) => having.length)).toEqual([3, 2, 1]);
+    expect(alone).toEqual([]);
+  });
+
+  it("keeps the links from one cluster to another", () => {
+    const { clusters, links, degree } = by("surface");
+    expect(links).toHaveLength(2);
+    expect(clusters[0]!.links).toHaveLength(1);
+    expect(degree.get(idOf("t1"))).toBe(2);
+    expect(by("surface", false).links).toEqual([]);
+  });
+
+  it("goes in the order a value has of its own", () => {
+    expect(by("criticality").clusters.map(({ value }) => value!.key)).toEqual([
+      "High",
+      "Low",
+    ]);
   });
 });
 

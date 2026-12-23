@@ -182,6 +182,19 @@ export interface LibraryView {
 export const GRAPH_MODES = ["overview", "around", "paths"] as const;
 export type GraphMode = (typeof GRAPH_MODES)[number];
 
+/**
+ * What stands together in the overview: threats with the same tactic, surface, kill chain step
+ * or criticality, or, by `links`, all that is linked however far.
+ */
+export const GRAPH_GROUPS = [
+  "tactic",
+  "surface",
+  "stage",
+  "criticality",
+  "links",
+] as const;
+export type GraphGroup = (typeof GRAPH_GROUPS)[number];
+
 /** What the graph's legend turns on and off. */
 export const GRAPH_KINDS = [...OBJECT_TYPES, ...RELATIONS] as const;
 export type GraphKind = ObjectType | Relation;
@@ -189,6 +202,8 @@ export type GraphKind = ObjectType | Relation;
 export interface GraphView {
   page: "graph";
   mode: GraphMode;
+  /** What the overview groups by. */
+  by: GraphGroup;
   /** The object in the middle, or the threat the paths go through. */
   at: string | null;
   /** The threat the paths lead to, when they are those between two. */
@@ -215,6 +230,7 @@ export const GRAPH_HIDDEN: Record<GraphMode, readonly GraphKind[]> = {
 export const GRAPH: GraphView = {
   page: "graph",
   mode: "overview",
+  by: "tactic",
   at: null,
   to: null,
   nodes: [],
@@ -425,6 +441,7 @@ function parseGraph(params: URLSearchParams): GraphView {
   return {
     page: "graph",
     mode,
+    by: oneOf(GRAPH_GROUPS, params.get("by")) ?? GRAPH.by,
     at: params.get("at") || null,
     to: params.get("to") || null,
     nodes: (params.get("nodes") ?? "")
@@ -575,11 +592,12 @@ export function parseRoute(
 }
 
 function writeGraph(
-  { mode, at, to, nodes, query, hide, caught }: GraphView,
+  { mode, by, at, to, nodes, query, hide, caught }: GraphView,
   open: Open | null,
   params: URLSearchParams,
 ): void {
   if (mode !== GRAPH.mode) params.set("as", mode);
+  if (by !== GRAPH.by && mode === "overview") params.set("by", by);
   const isOpen = mode === "around" && open?.kind === "object" && open.id === at;
   if (at && mode !== "overview" && !isOpen) params.set("at", at);
   if (to && mode === "paths") params.set("to", to);

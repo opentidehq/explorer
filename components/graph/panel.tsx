@@ -24,7 +24,11 @@ import {
   circleOf,
   type AttackPath,
 } from "@/lib/graph/attack-order";
-import type { OverviewCluster, OverviewModel } from "@/lib/graph/overview";
+import {
+  clusterName,
+  type OverviewCluster,
+  type OverviewModel,
+} from "@/lib/graph/overview";
 import {
   linksOf,
   otherEnd,
@@ -235,15 +239,24 @@ export function OverviewPanel({
         title="Clusters"
         count={model.clusters.length.toLocaleString("en")}
       >
-        <Some items={model.clusters}>
+        {model.clusters.some(
+          ({ ids, having }) => having.length > ids.length,
+        ) ? (
+          <p className="gr-why">
+            {view.by === "tactic"
+              ? "Each stands once, under the tactic most of its techniques have. Point at one to see all that have it."
+              : "Each stands once, under the surface its file names most. Point at one to see all that have it."}
+          </p>
+        ) : null}
+        <Some items={model.clusters} first={16}>
           {(cluster) => (
             <li
-              key={cluster.ids[0]}
-              onPointerEnter={() => onPoint(cluster.ids)}
+              key={cluster.value?.key ?? cluster.ids[0]}
+              onPointerEnter={() => onPoint(cluster.having)}
               onPointerLeave={() => onPoint(null)}
             >
               <button type="button" onClick={() => onCluster(cluster)}>
-                Around {nameOf(catalog, cluster.ids[0]!)}
+                {clusterName(cluster, (id) => nameOf(catalog, id))}
               </button>
               <span className="n">{cluster.ids.length}</span>
             </li>

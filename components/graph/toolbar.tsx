@@ -19,6 +19,8 @@ import { Tabs } from "@/components/ui/tabs";
 import { FilterBox, Segments } from "@/components/ui/segments";
 import {
   graphView,
+  GRAPH_GROUPS,
+  type GraphGroup,
   type GraphKind,
   type GraphMode,
   type GraphView,
@@ -30,6 +32,14 @@ const MODES: ReadonlyArray<{ value: GraphMode; label: string }> = [
   { value: "around", label: "Neighbours" },
   { value: "paths", label: "Paths" },
 ];
+
+const GROUP_LABELS: Record<GraphGroup, string> = {
+  tactic: "Tactic",
+  surface: "Surface",
+  stage: "Kill chain",
+  criticality: "Criticality",
+  links: "Links",
+};
 
 const STEPS = 4;
 
@@ -173,6 +183,26 @@ export function GraphToolbar({
             </RouteLink>
           ))}
         </Tabs>
+        {view.mode === "overview" ? (
+          <label className="gr-group">
+            Group by
+            <select
+              className="input wv-select"
+              value={view.by}
+              onChange={(event) =>
+                navigate({
+                  view: { ...view, by: event.target.value as GraphGroup },
+                })
+              }
+            >
+              {GRAPH_GROUPS.map((by) => (
+                <option key={by} value={by}>
+                  {GROUP_LABELS[by]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {view.mode === "around" ? <Trail trail={trail} /> : null}
         {view.mode === "paths" ? (
           <Ends view={view} at={at} to={to} order={order} />

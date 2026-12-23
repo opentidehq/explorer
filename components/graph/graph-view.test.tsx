@@ -310,9 +310,28 @@ describe("attack paths", () => {
 });
 
 describe("the whole library", () => {
-  it("names the chained threats, and lists those without a link", async () => {
+  it("groups everything by tactic, and by what the reader chooses", async () => {
     openWindow(library(), "/graph/");
-    await drawing("Every chain of the library");
+    await drawing("The whole library");
+    // None has a technique here: one disc, with what is linked to nothing in it too.
+    const head = await screen.findByRole("button", { name: "No tactic 6" });
+    await tap(head);
+    await waitFor(() =>
+      expect(document.querySelectorAll(".gr-label")).toHaveLength(6),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Group by" }), {
+      target: { value: "links" },
+    });
+    await isAt("/graph/?by=links");
+    await waitFor(() => expect(head.isConnected).toBe(false));
+    await waitFor(() =>
+      expect(document.querySelectorAll(".gr-label")).toHaveLength(5),
+    );
+  });
+
+  it("names the chained threats, and lists those without a link", async () => {
+    openWindow(library(), "/graph/?by=links");
+    await drawing("The whole library");
     await waitFor(() =>
       expect(document.querySelectorAll(".gr-label")).toHaveLength(5),
     );
@@ -333,7 +352,7 @@ describe("the whole library", () => {
 
   it("makes stand out what a search of the library finds", async () => {
     openWindow(library(), "/graph/?q=detection%3Arule");
-    await drawing("Every chain of the library");
+    await drawing("The whole library");
     await waitFor(() =>
       expect(
         [...document.querySelectorAll(".gr-label:not([data-faint])")].map(
@@ -377,7 +396,7 @@ describe("the ways into the graph", () => {
       openWindow(library(), "/?q=t3");
       const link = await screen.findByRole("link", { name: /In the graph/ });
       await (way === "G" ? press("g", document.body) : tap(link));
-      await drawing("Every chain of the library");
+      await drawing("The whole library");
       expect(address()).toMatch(/^\/graph\/\?q=t3/);
     },
   );

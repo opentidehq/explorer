@@ -21,6 +21,11 @@ export interface Label {
   top: number;
 }
 
+export interface LabelBox extends LabelRoom {
+  x: number;
+  y: number;
+}
+
 export interface LabelRoom {
   width: number;
   height: number;
@@ -99,8 +104,17 @@ export function chosenLabels(
   sight: LabelRoom,
   always: ReadonlySet<string>,
   most: number,
+  /** What no name may cover. */
+  kept: readonly LabelBox[] = [],
+  /** So many of the first may cover small marks. */
+  first = FIRST,
+  /** Names stay in it, as far as they are not in `always`. */
+  within: LabelBox | null = null,
 ): Label[] {
   const names = new Taken();
+  for (const { x, y, width, height } of kept) {
+    names.add([x, y, x + width, y + height]);
+  }
   const spots = new Taken();
   const seen = marks.filter(
     ({ x, y, width, height, radius }) =>
@@ -113,18 +127,27 @@ export function chosenLabels(
   seen.forEach(({ x, y, radius }, i) => {
     const edges: Edges = [x - radius, y - radius, x + radius, y + radius];
     spots.add(edges);
-    if (i < FIRST) hubs.add(edges);
+    if (i < first) hubs.add(edges);
   });
   const chosen: Label[] = [];
   seen.forEach((mark, i) => {
     if (chosen.length >= most) return;
     const free = (side: LabelSide, overMarks: boolean) => {
       const edges = edgesOn(side, mark);
+      if (
+        within &&
+        (edges[0] < within.x ||
+          edges[1] < within.y ||
+          edges[2] > within.x + within.width ||
+          edges[3] > within.y + within.height)
+      ) {
+        return false;
+      }
       return !names.has(edges) && !(overMarks ? hubs : spots).has(edges);
     };
     const side =
       SIDES.find((s) => free(s, false)) ??
-      (i < FIRST || always.has(mark.id)
+      (i < first || always.has(mark.id)
         ? SIDES.find((s) => free(s, true))
         : undefined) ??
       (always.has(mark.id) ? "under" : undefined);
