@@ -43,6 +43,9 @@ const TechniquePane = dynamic(() =>
 const SourcePane = dynamic(() =>
   import("@/components/visibility/source-pane").then((m) => m.SourcePane),
 );
+const ListPane = dynamic(() =>
+  import("@/components/coverage/list-pane").then((m) => m.ListPane),
+);
 
 function ViewOf({ view }: { view: View }) {
   switch (view.page) {
@@ -51,11 +54,11 @@ function ViewOf({ view }: { view: View }) {
     case "graph":
       return <GraphView />;
     case "coverage":
-      return <CoverageView />;
+      return <CoverageView view={view} />;
     case "attack":
       return <AttackView view={view} />;
     case "visibility":
-      return <VisibilityView />;
+      return <VisibilityView view={view} />;
     case "checks":
       return <ChecksView view={view} />;
     case "missing":
@@ -71,12 +74,14 @@ function PaneOf({ open }: { open: Open }) {
       return <TechniquePane key={open.id} id={open.id} />;
     case "source":
       return <SourcePane key={open.key} sourceKey={open.key} />;
+    case "list":
+      return <ListPane key={open.key} listKey={open.key} />;
   }
 }
 
 function openKey(open: Open | null): string {
   if (!open) return "";
-  return `${open.kind}:${open.kind === "source" ? open.key : open.id}`;
+  return `${open.kind}:${"key" in open ? open.key : open.id}`;
 }
 
 function Toast() {

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Catalog } from "@/lib/explorer/catalog";
+import { hasVisibility } from "@/lib/explorer/coverage-data";
 import { idle } from "@/lib/explorer/idle";
 import {
   hrefFor,
@@ -73,14 +74,14 @@ const ExplorerContext = createContext<ExplorerContextValue | null>(null);
 /** Safari throws once a page writes 100 history entries in 30 seconds: typing waits. */
 const REPLACE_DELAY = 300;
 
-/** The window an address names in this corpus: no Telemetry view without its export. */
+/** The window an address names in this corpus: no Visibility view with nothing to say. */
 export function routeIn(
   catalog: Catalog,
   location: Pick<Location, "pathname" | "search">,
 ): Route {
   const route = parseRoute(location, (id) => getType(catalog.graph, id));
   const { view, open } = route;
-  if (view.page === "visibility" && !catalog.visibility) {
+  if (view.page === "visibility" && !hasVisibility(catalog)) {
     return { view: { page: "missing" }, open: null };
   }
   if (open?.kind === "object") {
