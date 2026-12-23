@@ -19,7 +19,7 @@ interface Choice {
   standing: ActorStanding;
 }
 
-/** Whose techniques to look at: each actor with how many of its techniques are missing. */
+/** Whose techniques to look at: each actor with how many of its techniques no rule looks for. */
 export function ActorMenu({
   model,
   picked,
@@ -100,7 +100,7 @@ function Choices({
         }}
       />
       <p className="menu-head cov-actor-head">
-        Techniques of the threats that name them <span>missing</span>
+        Techniques of the threats that name them <span>no rule</span>
       </p>
       <div role="menu" aria-label="Actors">
         {matching.slice(0, SHOWN).map(({ name, standing }) => {
@@ -123,7 +123,7 @@ function Choices({
               <span className="lib-check">{on ? <CheckIcon /> : null}</span>
               <span className="cut">{name}</span>
               <span className="n">
-                {standing.missing} of {standing.techniques}
+                {standing.techniques - standing.rules} of {standing.techniques}
               </span>
             </button>
           );
@@ -150,6 +150,7 @@ export function ActorStrip({
   model,
   theirs,
   picked,
+  platform,
   show,
   onPick,
   onShow,
@@ -157,11 +158,14 @@ export function ActorStrip({
   model: AttackMatrixModel;
   theirs: ReadonlySet<string>;
   picked: readonly string[];
+  /** The one platform whose rules count, by name; null when all do. */
+  platform: string | null;
   show: AttackShow;
   onPick: (actors: string[]) => void;
   onShow: (show: AttackShow) => void;
 }) {
-  const { techniques, detected, rules, missing } = actorStanding(model, theirs);
+  const { techniques, gaps, objective, rules } = actorStanding(model, theirs);
+  const on = platform ? ` on ${platform}` : "";
   const pick = (value: AttackShow, says: string) => (
     <button
       type="button"
@@ -190,9 +194,9 @@ export function ActorStrip({
       <span>
         {picked.length > 1 ? "use" : "uses"}{" "}
         {pick("used", plural(techniques, "technique"))} here:{" "}
-        {pick("gaps", `${missing} missing`)},{" "}
-        {pick("detected", `${detected} detected`)},{" "}
-        {pick("rules", `${rules} with a rule`)}
+        {pick("gaps", `${gaps} without an objective`)},{" "}
+        {pick("objective", `${objective} with an objective, no rule${on}`)},{" "}
+        {pick("rules", `${rules} with a rule${on}`)}
       </span>
       <span className="mut cov-basis">
         From the threats that name {picked.length > 1 ? "them" : "it"}

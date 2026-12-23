@@ -33,7 +33,7 @@ describe("groups", () => {
 
   it("have an order of their own by detection, level, month and type", () => {
     expect(headings({ group: "detection" })).toEqual([
-      ["Not detected", 2],
+      ["No objective", 2],
       ["Objective, no rule", 1],
       ["Has a rule", 1],
     ]);
@@ -164,7 +164,7 @@ describe("values to filter by", () => {
       ["Execution", 2, 0],
     ]);
     expect(values("detection")).toEqual([
-      ["Not detected", 2, 0],
+      ["No objective", 2, 0],
       ["Objective, no rule", 1, 0],
       ["Has a rule", 1, 0],
     ]);

@@ -100,15 +100,15 @@ describe("tacticColumns", () => {
     ]);
   });
 
-  it("shows only the gaps, or only what is detected, and leaves empty tactics out", () => {
+  it("shows only the gaps, only what has an objective, or only what has a rule, and leaves empty tactics out", () => {
     expect(shape("gaps")).toEqual([
       ["execution", ["T1059+T1059.004", "T1047"]],
     ]);
-    expect(shape("detected")).toEqual([
+    expect(shape("objective")).toEqual([
       ["initial-access", ["T1078"]],
-      ["execution", ["T1059+T1059.001"]],
       ["persistence", ["T1078"]],
     ]);
+    expect(shape("rules")).toEqual([["execution", ["T1059+T1059.001"]]]);
     expect(shape("all")[0]).toEqual(["initial-access", ["T1566", "T1078"]]);
   });
 
@@ -139,6 +139,7 @@ describe("tacticColumns", () => {
       total: 4,
       used: 3,
       detected: 1,
+      objective: 0,
       gaps: 2,
     });
   });
@@ -195,7 +196,8 @@ describe("helpers", () => {
     expect(standingOf(MODEL.techniqueById.values())).toEqual({
       total: 6,
       used: 4,
-      detected: 2,
+      detected: 1,
+      objective: 1,
       gaps: 2,
     });
   });

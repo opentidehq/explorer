@@ -26,12 +26,12 @@
 .ob-steps i {
   font-style: normal;
 }
-.ob-bar .btn {
+:is(.ob-bar, .vp-head) .btn {
   padding: 0 7px;
   font-size: 13px;
   color: var(--mut);
 }
-.ob-bar .btn:hover {
+:is(.ob-bar, .vp-head) .btn:hover {
   color: var(--ink);
 }
 .ob-tool svg {
@@ -61,6 +61,11 @@
   padding: 3px var(--gut) 0;
   font-size: 13.5px;
 }
+.ob-state > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 .ob-state[data-state="none"] {
   color: var(--redt);
   font-weight: 560;
@@ -76,10 +81,6 @@
   gap: 5px;
 }
 
-/* Splunk's logo is its name: it needs the width to be read. */
-.ob .logo[src$="splunk.svg"] {
-  width: 38px;
-}
 /* On black, the logos drawn in black stand on white. */
 .ob .code .logo {
   padding: 2px;
@@ -153,10 +154,11 @@
   display: grid;
   grid-template-columns: 104px minmax(0, 1fr);
   gap: 10px;
-  padding: 4px 0;
+  padding: 2px 0;
   border-top: 1px solid var(--line);
   font-size: 13.5px;
-  line-height: 1.45;
+  /* Its links stand a target's height apart. */
+  line-height: 24px;
 }
 .ob-facts > div:last-child {
   border-bottom: 1px solid var(--line);
@@ -270,6 +272,7 @@
   margin-top: 3px;
 }
 .ob-meta {
+  line-height: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 0 14px;
@@ -547,6 +550,9 @@
     flex-wrap: wrap;
     gap: 0 8px;
   }
+  .ob-queries figcaption {
+    padding-top: 8px;
+  }
   .ob-queries .ob-platform-tabs {
     flex: 1 0 100%;
   }
@@ -590,12 +596,18 @@
   .ob-tabs {
     height: 44px;
   }
-  .ob-bar .btn {
+  :is(.ob-bar, .vp-head) .btn {
     min-width: 40px;
     padding: 0 9px;
   }
   .ob-steps {
     margin-left: 0;
+  }
+  @media (max-width: 380px) {
+    :is(.ob-bar, .vp-head) .btn {
+      min-width: 36px;
+      padding: 0 7px;
+    }
   }
   .ob-row,
   .ob-techniques li,
@@ -612,6 +624,6 @@
     font-size: 15px;
   }
   .ob-more {
-    min-height: 40px;
+    min-height: 44px;
   }
 }

@@ -10,6 +10,7 @@ import {
   useExplorerActions,
 } from "@/components/shell/explorer-state";
 import { DownIcon } from "@/components/shell/icons";
+import { Tabs } from "@/components/ui/tabs";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { plural } from "@/lib/explorer/numbers";
 import { FilterBox, Segments } from "@/components/ui/segments";
@@ -36,6 +37,11 @@ const MAX_SEARCHED = 100;
 
 const NOTHING: CorpusResult["findings"] = {};
 const NONE_CLOSED: ReadonlySet<string> = new Set();
+
+const GROUPINGS: ReadonlyArray<[FindingGrouping, string]> = [
+  ["code", "By code"],
+  ["object", "By object"],
+];
 
 type Row = FindingGroup | FindingRow;
 
@@ -106,10 +112,19 @@ export function ChecksView({
     [found, only, by, closed],
   );
 
-  // j and k go from object to object, in the order the table first names them.
+  // j and k go from object to object, in the order the table first names them, and open
+  // each at the finding it is named for.
   useEffect(() => {
-    const ids = rows.flatMap((row) => (row.kind === "finding" ? row.uuid : []));
-    setSequence([...new Set(ids)]);
+    const lines = new Map<string, number | null>();
+    for (const row of rows) {
+      if (row.kind === "finding" && !lines.has(row.uuid)) {
+        lines.set(row.uuid, row.line ?? null);
+      }
+    }
+    setSequence([...lines.keys()], (id) => ({
+      tab: "file",
+      line: lines.get(id) ?? null,
+    }));
   }, [rows, setSequence]);
 
   const toggle = (key: string) => {
@@ -128,10 +143,32 @@ export function ChecksView({
   return (
     <section className="fill" aria-label="Checks">
       <div className="toolbar">
+        <div className="toolbar-row">
+          <Tabs label="Findings">
+            {GROUPINGS.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-current={value === by ? "true" : undefined}
+                onClick={() => setBy(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </Tabs>
+          <Status run={run} />
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => (running ? run.cancel() : void run.start())}
+          >
+            {running ? "Cancel" : "Check again"}
+          </button>
+        </div>
         <div className="toolbar-row wv-tools">
           <FilterBox
             label="Filter findings"
-            placeholder="Filter findings"
+            placeholder="Object, code or words"
             value={text}
             onChange={setText}
           />
@@ -166,26 +203,8 @@ export function ChecksView({
               <span aria-hidden="true">×</span>
             </RouteLink>
           ) : null}
-          <span className="spacer" />
-          <Segments
-            label="Group by"
-            value={by}
-            options={[
-              { value: "code", label: "By code" },
-              { value: "object", label: "By object" },
-            ]}
-            onChange={setBy}
-          />
-          <button
-            type="button"
-            className="btn"
-            onClick={() => (running ? run.cancel() : void run.start())}
-          >
-            {running ? "Cancel" : "Check again"}
-          </button>
         </div>
       </div>
-      <Status run={run} />
       <DataTable
         label="Findings"
         className={`chk-table chk-by-${by}`}

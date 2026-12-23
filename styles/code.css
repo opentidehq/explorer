@@ -307,7 +307,7 @@
 }
 @media (max-width: 640px) {
   .code-tools button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 10px;
   }
   .code-more {

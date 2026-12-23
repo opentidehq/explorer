@@ -174,7 +174,7 @@ const section = (name: RegExp | string) =>
   within(screen.getByRole("heading", { name, level: 2 }).closest("section")!);
 
 describe("the head", () => {
-  it("says in words when nothing watches for a threat", () => {
+  it("says in words when no objective covers a threat", () => {
     open(THREAT_ID, {
       edit: (bundle) => {
         (bundle.flatIndex[OBJECTIVE_ID]!["objective"] as ObjectBody)[
@@ -185,12 +185,14 @@ describe("the head", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Shai-Hulud" }),
     ).toBeTruthy();
-    expect(screen.getByText("Nothing watches for this yet")).toBeTruthy();
+    expect(screen.getByText("No objective covers it yet")).toBeTruthy();
   });
 
   it("says what detects a threat", () => {
     open(THREAT_ID);
-    expect(screen.getByText(/^Detected by (a|\d+) rules?$/)).toBeTruthy();
+    expect(
+      screen.getByText(/^(A rule looks|\d+ rules look) for it$/),
+    ).toBeTruthy();
     expect(
       section("What detects it").getByRole("link", {
         name: "Detect Shai-Hulud",

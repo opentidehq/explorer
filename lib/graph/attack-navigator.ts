@@ -57,13 +57,13 @@ const NAVIGATOR = "5.2.0";
 
 /** The matrix's colours (styles/attack.css), and a score that sorts and filters. */
 const LEVELS = {
-  gap: { color: "#f4a49c", score: 0, label: "Used, nothing detects it" },
+  gap: { color: "#f4a49c", score: 0, label: "No objective" },
   described: {
     color: "#ffedaa",
     score: 1,
-    label: "Detection described, no rule",
+    label: "Objective, no rule",
   },
-  rule: { color: "#ffcc00", score: 2, label: "A rule looks for it" },
+  rule: { color: "#ffcc00", score: 2, label: "Has a rule" },
 } as const;
 
 export interface LayerOptions {

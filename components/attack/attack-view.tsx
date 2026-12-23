@@ -8,16 +8,22 @@ import {
   type SubTechniques,
 } from "@/components/attack/attack-matrix";
 import { TechniqueList } from "@/components/attack/technique-list";
+import { DETECTION_LABELS } from "@/components/detection-mark";
 import { ExportMenu, type CsvTable } from "@/components/coverage/export-menu";
 import {
+  RouteLink,
   useCatalog,
   useExplorer,
   useExplorerActions,
 } from "@/components/shell/explorer-state";
+import { DisplayIcon, ListIcon, MatrixIcon } from "@/components/shell/icons";
+import { Popover } from "@/components/shell/popover";
+import { Tabs } from "@/components/ui/tabs";
+import { Choice } from "@/components/ui/choice";
 import { useOpenKey } from "@/components/ui/pane-parts";
 import { plural } from "@/lib/explorer/numbers";
 import { usePaneSequence } from "@/components/ui/use-pane-sequence";
-import { FilterBox, Segments, type Segment } from "@/components/ui/segments";
+import { FilterBox, Segments } from "@/components/ui/segments";
 import type { Catalog } from "@/lib/explorer/catalog";
 import { libraryPlatforms } from "@/lib/explorer/coverage-standing";
 import { coverageModel, libraryActors } from "@/lib/explorer/coverage-models";
@@ -57,22 +63,22 @@ import { platformId, platformLabel } from "@/lib/opentide/platforms";
 
 const SHOW_LABELS: Record<AttackShow, string> = {
   used: "Used",
-  gaps: "Gaps",
-  detected: "Detected",
-  rules: "With a rule",
+  gaps: DETECTION_LABELS.none,
+  objective: DETECTION_LABELS.objective,
+  rules: DETECTION_LABELS.rule,
   all: "All",
 };
 
 const COLOUR_LABELS: Record<AttackColour, string> = {
   detection: "Detection",
-  threats: "Threats",
-  rules: "Rules",
-  actors: "Actors",
+  threats: "Number of threats",
+  rules: "Number of rules",
+  actors: "Number of actors",
 };
 
 const KEYS: Partial<Record<AttackShow, string>> = {
   gaps: "gap",
-  detected: "described",
+  objective: "described",
   rules: "rule",
 };
 
@@ -225,18 +231,44 @@ export function AttackView({ view }: { view: Attack }) {
   return (
     <section className="fill" aria-label="ATT&CK coverage">
       <div className="toolbar">
+        <div className="toolbar-row">
+          <Tabs label="ATT&CK matrix">
+            {useMatrices(matrix).map((kind) => (
+              <RouteLink
+                key={kind}
+                view={{ ...view, matrix: kind, tactic: null }}
+                aria-current={kind === matrix ? "page" : undefined}
+              >
+                {MATRIX_KIND[kind]}
+              </RouteLink>
+            ))}
+          </Tabs>
+          <span className="spacer" />
+          <Segments
+            label="Layout"
+            value={layout}
+            options={[
+              { value: "matrix", label: "Matrix", icon: <MatrixIcon /> },
+              { value: "list", label: "List", icon: <ListIcon /> },
+            ]}
+            onChange={(value) => change({ layout: value, show: null })}
+          />
+          {layout === "matrix" ? (
+            <MatrixDisplay
+              colour={colour}
+              subs={subs.all}
+              onColour={(value) => change({ colour: value })}
+              onSubs={(all) => setSubs({ all, turned: new Set() })}
+            />
+          ) : null}
+          <ExportMenu name={`attack-${matrix}`} table={table} layer={layer} />
+        </div>
         <div className="toolbar-row wv-tools">
           <FilterBox
             label="Filter techniques"
             placeholder="Name or ID"
             value={text}
             onChange={(value) => change({ text: value })}
-          />
-          <Segments
-            label="ATT&CK matrix"
-            value={matrix}
-            options={useMatrices(matrix)}
-            onChange={(value) => change({ matrix: value })}
           />
           <Segments
             label="Techniques shown"
@@ -255,45 +287,12 @@ export function AttackView({ view }: { view: Attack }) {
             }))}
             onChange={(value) => change({ show: value })}
           />
-          <Segments
-            label="Layout"
-            value={layout}
-            options={[
-              { value: "matrix", label: "Matrix" },
-              { value: "list", label: "List" },
-            ]}
-            onChange={(value) => change({ layout: value, show: null })}
+          <ActorMenu
+            model={model}
+            picked={actors}
+            onPick={(names) => change({ actors: names })}
           />
-        </div>
-        <div className="toolbar-row wv-tools cov-second">
-          {layout === "matrix" ? (
-            <>
-              <label className="cov-choice">
-                Colour by
-                <select
-                  className="input wv-select"
-                  value={colour}
-                  onChange={(event) =>
-                    change({ colour: event.target.value as AttackColour })
-                  }
-                >
-                  {ATTACK_COLOURS.map((value) => (
-                    <option key={value} value={value}>
-                      {COLOUR_LABELS[value]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="btn"
-                aria-pressed={subs.all}
-                onClick={() => setSubs({ all: !subs.all, turned: new Set() })}
-              >
-                Sub-techniques
-              </button>
-            </>
-          ) : (
+          {layout === "list" ? (
             <select
               className="input wv-select"
               aria-label="Tactic"
@@ -309,7 +308,7 @@ export function AttackView({ view }: { view: Attack }) {
                 </option>
               ))}
             </select>
-          )}
+          ) : null}
           {platforms.length ? (
             <label className="cov-choice">
               <span>Rules on</span>
@@ -336,19 +335,13 @@ export function AttackView({ view }: { view: Attack }) {
               </select>
             </label>
           ) : null}
-          <ActorMenu
-            model={model}
-            picked={actors}
-            onPick={(names) => change({ actors: names })}
-          />
-          <span className="spacer" />
-          <ExportMenu name={`attack-${matrix}`} table={table} layer={layer} />
         </div>
         {theirs ? (
           <ActorStrip
             model={model}
             theirs={theirs}
             picked={actors}
+            platform={platform && platformLabel(platform)}
             show={show}
             onPick={(names) => change({ actors: names })}
             onShow={(value) => change({ show: value })}
@@ -393,8 +386,57 @@ export function AttackView({ view }: { view: Attack }) {
   );
 }
 
+/** How the matrix is drawn: what its colours say, and whether every sub-technique shows. */
+function MatrixDisplay({
+  colour,
+  subs,
+  onColour,
+  onSubs,
+}: {
+  colour: AttackColour;
+  subs: boolean;
+  onColour: (colour: AttackColour) => void;
+  onSubs: (all: boolean) => void;
+}) {
+  return (
+    <Popover
+      button={
+        <>
+          <DisplayIcon />
+          <span className="lib-says">Display</span>
+        </>
+      }
+      label="Display"
+      className="lib-display"
+    >
+      {() => (
+        <div role="menu" aria-label="Display">
+          <div role="group" aria-label="Colour by">
+            <p className="menu-head">Colour by</p>
+            {ATTACK_COLOURS.map((value) => (
+              <Choice
+                key={value}
+                on={value === colour}
+                label={COLOUR_LABELS[value]}
+                onPick={() => onColour(value)}
+              />
+            ))}
+          </div>
+          <hr className="menu-line" />
+          <Choice
+            check
+            on={subs}
+            label="Show all sub-techniques"
+            onPick={() => onSubs(!subs)}
+          />
+        </div>
+      )}
+    </Popover>
+  );
+}
+
 /** The matrices the library names a technique of, and the one the address asks for. */
-function useMatrices(current: Matrix): Array<Segment<Matrix>> {
+function useMatrices(current: Matrix): Matrix[] {
   const catalog = useCatalog();
   return useMemo(
     () =>
@@ -402,7 +444,7 @@ function useMatrices(current: Matrix): Array<Segment<Matrix>> {
         (matrix) =>
           matrix === current ||
           catalog.attack.some((row) => row.matrix === MATRIX_KIND[matrix]),
-      ).map((matrix) => ({ value: matrix, label: MATRIX_KIND[matrix] })),
+      ),
     [catalog, current],
   );
 }
@@ -422,15 +464,15 @@ function NoTechniques({
   const text = narrowed
     ? {
         used: "No technique in the library matches.",
-        gaps: "No gap matches.",
-        detected: "No detected technique matches.",
+        gaps: "No technique without an objective matches.",
+        objective: "No technique with an objective and no rule matches.",
         rules: "No technique with a rule matches.",
         all: "No technique matches.",
       }[show]
     : {
         used: `This library names no ${kind} technique.`,
-        gaps: `No gaps: every ${kind} technique the library's threats use is detected.`,
-        detected: `Nothing in this library detects a technique of ${kind} yet.`,
+        gaps: `An objective covers every ${kind} technique the library's threats use.`,
+        objective: `No technique of ${kind} has an objective and no rule.`,
         rules: `No rule here looks for a technique of ${kind} yet.`,
         all: `The vocabulary has no ${kind} techniques.`,
       }[show];

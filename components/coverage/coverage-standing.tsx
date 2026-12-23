@@ -406,9 +406,9 @@ function breakdownColumns({
           ),
         },
         number("production", "In production"),
-        number("rule", "Other rule"),
-        number("objective", "Objective only"),
-        number("none", "Nothing"),
+        number("rule", "Not in production"),
+        number("objective", "Objective, no rule"),
+        number("none", "No objective"),
       ];
 }
 
@@ -587,9 +587,11 @@ function Cell({
       data-heat={heat}
       tabIndex={tabIndex}
       title={title}
-      aria-label={title}
     >
-      <b>{detected}</b>/{threats}
+      <span aria-hidden="true">
+        <b>{detected}</b>/{threats}
+      </span>
+      <span className="vh">{title}</span>
       <i style={{ width: `${(100 * detected) / threats}%` }} />
     </RouteLink>
   );

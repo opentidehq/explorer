@@ -40,12 +40,21 @@
   flex-direction: row-reverse;
 }
 .wv-zero {
-  opacity: 0.5;
+  color: var(--faint);
+}
+.tr[aria-current] .wv-zero {
+  color: inherit;
 }
 .td-name {
+  color: var(--ink);
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 9px;
+}
+.table-head .td-name {
+  color: inherit;
+  font-size: inherit;
 }
 .td-name code {
   margin-right: 5px;
@@ -166,9 +175,6 @@
   color: var(--mut);
 }
 
-.cov-second {
-  gap: 6px 10px;
-}
 .cov-choice {
   display: inline-flex;
   align-items: center;
@@ -209,8 +215,8 @@
 .cov-strip .x {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 .cov-says {
   font-weight: 620;
@@ -290,6 +296,9 @@
 }
 .cov-bar i {
   background: var(--sun);
+}
+.cov-bar b {
+  background: #ffe27a;
 }
 .cov-bar s {
   background: var(--red);
@@ -430,9 +439,11 @@
 .cov-cell[data-count="dark"] .cov-key {
   border-color: #fff;
 }
-/* Not a technique of the actors that are picked. */
-.cov-cell[data-dim]:not(:hover, [data-open], :focus-within) {
-  opacity: 0.32;
+/* Not a technique of the actors that are picked: here for the sub-techniques that are. */
+.cov-cell[data-dim]:not([data-open]) {
+  border-color: var(--hair);
+  background: var(--bg) !important;
+  color: var(--faint);
 }
 /* A technique of the object that is open: a corner, and a line around it. */
 .cov-cell[data-mark] {
@@ -507,17 +518,27 @@
     display: none;
   }
 }
+/* Beside a pane: what is typed or picked from a menu in one row, all the choices in the next. */
+@container view (min-width: 561px) and (max-width: 860px) {
+  .wv-tools:has(> .cov-choice) > .wv-filter {
+    flex: 1 1 110px;
+  }
+  .wv-tools:has(> .cov-choice) > .seg {
+    order: 1;
+  }
+}
+/* One row that is swept sideways, whatever a view has of filters. */
 @container view (max-width: 560px) {
-  .cov-choice:has(> span) {
-    flex: 1 1 100px;
-    min-width: 0;
+  .wv-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .cov-choice:has(> span) > span {
-    display: none;
+  .wv-tools > * {
+    flex: none;
   }
-  .cov-choice > span + .wv-select {
-    width: 100%;
-    min-width: 0;
+  .wv-tools > .wv-filter {
+    flex: 1 0 150px;
   }
   .cov-list {
     --cols: minmax(0, 1fr) 62px 48px;
@@ -527,5 +548,17 @@
   }
   .cov-list :is(.td-tactics, .td-objective, .td-signal) {
     display: none;
+  }
+}
+
+/* A phone's rows are tall enough for two lines of a name. */
+@media (max-width: 640px) {
+  .td-name > .cut {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font-size: 14.5px;
+    line-height: 1.3;
   }
 }

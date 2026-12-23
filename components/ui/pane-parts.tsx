@@ -35,9 +35,8 @@ export function PaneHead({
         <span className="spacer" />
         <button
           type="button"
-          className="icon"
-          aria-label="Copy link"
-          title="Copy link"
+          className="btn ghost ob-tool"
+          title="Copy a link to this"
           onClick={() =>
             // Not the address bar's: it can be a moment behind while the arrow keys move.
             copy(
@@ -47,6 +46,7 @@ export function PaneHead({
           }
         >
           <LinkIcon />
+          <span>Copy link</span>
         </button>
         <RouteLink
           open={null}

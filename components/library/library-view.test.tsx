@@ -184,7 +184,7 @@ describe("filters", () => {
   it("are the search's clauses, whichever of the two writes them", async () => {
     openWindow(makeLibrary());
     await list();
-    fireEvent.click(screen.getByRole("button", { name: "Not detected 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "No objective 2" }));
     await waitFor(() => expect(names()).toEqual(["Golden ticket", "Zebra"]));
     expect(box().value).toBe("detection:none");
     fireEvent.change(box(), { target: { value: "detection:rule" } });

@@ -37,12 +37,20 @@ export interface ExplorerState {
   toast: { text: string; nonce: number } | null;
   /** The objects of the view, in its order: previous and next follow it. */
   sequence: readonly string[];
+  /** Where each of them opens, in a view about a place in its file. */
+  placeOf: ((id: string) => ObjectPlace) | null;
   /** The last object opened: where previous and next go on from once it is closed. */
   cursor: string | null;
   /** The window as it was in each view, so its tab leads back to it. */
   places: Partial<Record<ViewName, Route>>;
   /** Objects opened in this window, the latest first; those only passed through are not. */
   recent: readonly string[];
+}
+
+/** Which part of an object to open, and at which line of its file. */
+interface ObjectPlace {
+  tab?: ObjectTab;
+  line?: number | null;
 }
 
 const RECENT = 6;
@@ -57,11 +65,16 @@ export interface ExplorerActions {
   /** Open an object beside the view; an id the corpus lacks does nothing. */
   openObject: (
     id: string,
-    options?: { tab?: ObjectTab; line?: number | null; replace?: boolean },
+    options?: ObjectPlace & { replace?: boolean },
   ) => void;
+  /** Go on to an object of the sequence, where the view opens it. */
+  stepTo: (id: string, options?: { replace?: boolean }) => void;
   setOverlay: (overlay: ExplorerState["overlay"]) => void;
   toast: (text: string) => void;
-  setSequence: (ids: readonly string[]) => void;
+  setSequence: (
+    ids: readonly string[],
+    placeOf?: (id: string) => ObjectPlace,
+  ) => void;
 }
 
 interface ExplorerContextValue {
@@ -149,6 +162,7 @@ function createExplorer(catalog: Catalog): Explorer {
     overlay: null,
     toast: null,
     sequence: [],
+    placeOf: null,
   });
 
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -184,12 +198,16 @@ function createExplorer(catalog: Catalog): Explorer {
       if (!type) return;
       actions.navigate({ open: openObject(type, id, options) }, options);
     },
+    stepTo(id, options) {
+      actions.openObject(id, { ...store.get().placeOf?.(id), ...options });
+    },
     setOverlay: (overlay) => store.set({ overlay }),
     toast: (text) =>
       store.set(({ toast }) => ({
         toast: { text, nonce: (toast?.nonce ?? 0) + 1 },
       })),
-    setSequence: (sequence) => store.set({ sequence }),
+    setSequence: (sequence, placeOf) =>
+      store.set({ sequence, placeOf: placeOf ?? null }),
   };
   return {
     catalog,

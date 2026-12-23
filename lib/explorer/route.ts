@@ -63,11 +63,14 @@ export type ObjectTab = (typeof OBJECT_TABS)[number];
 export const MATRICES = ["enterprise", "ics", "mobile"] as const;
 export type Matrix = (typeof MATRICES)[number];
 
-/** Which techniques the matrix shows. `rules`: those a rule looks for. */
+/**
+ * Which techniques the matrix shows: by how far detection gets, `gaps` those with neither an
+ * objective nor a rule, `rules` those a rule looks for.
+ */
 export const ATTACK_SHOWS = [
   "used",
   "gaps",
-  "detected",
+  "objective",
   "rules",
   "all",
 ] as const;

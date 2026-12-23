@@ -35,6 +35,13 @@ export const ListIcon = () => <Stroke d="M4 6h16M4 12h16M4 18h16" />;
 export const MapIcon = () => (
   <Stroke d="M8 8a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM20 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM18 16.500a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0Z" />
 );
+/** Rows and columns: the matrix. */
+export const MatrixIcon = () => (
+  <Stroke d="M4 5h16v14H4ZM4 10h16M9.300 5v14M14.700 5v14" />
+);
+export const ExportIcon = () => (
+  <Stroke size={16} d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14" />
+);
 export const FilterIcon = () => (
   <Stroke size={16} d="M4 7h16M7 12h10M10 17h4" />
 );

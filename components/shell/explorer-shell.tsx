@@ -7,9 +7,11 @@ import { Header, ViewLinks } from "@/components/shell/header";
 import { Missing } from "@/components/shell/missing";
 // Not loaded on demand: what is typed right after ⌘K would be lost.
 import { Palette } from "@/components/shell/palette";
+import { VIEW_LABELS } from "@/components/shell/nav";
 import { PageBoundary } from "@/components/shell/page-boundary";
 import { Shortcuts } from "@/components/shell/shortcuts";
 import { Splitter, usePaneShare } from "@/components/shell/splitter";
+import { NARROW, useMedia } from "@/components/shell/use-media";
 import { useShortcuts } from "@/components/shell/use-shortcuts";
 import type { Open, View } from "@/lib/explorer/route";
 import { pageTitle } from "@/lib/explorer/title";
@@ -104,13 +106,14 @@ export function ExplorerShell() {
   const overlay = useExplorer((s) => s.overlay);
   const windowRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLElement>(null);
-  const paneRef = useRef<HTMLElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
   const { view } = route;
   const { share, setShare } = usePaneShare(
     view.page === "graph" ? "drawing" : "page",
   );
   // The list answers a held arrow key at once; the pane draws what the reader stops at.
   const open = useDeferredValue(route.open);
+  const narrow = useMedia(NARROW);
   useShortcuts();
 
   useEffect(() => {
@@ -145,7 +148,7 @@ export function ExplorerShell() {
 
   return (
     <div className="app">
-      <a className="skip" href="#view">
+      <a className="skip" href={narrow && open ? "#pane" : "#view"}>
         Skip to the content
       </a>
       <Header />
@@ -156,25 +159,27 @@ export function ExplorerShell() {
         style={{ "--pane": `${share}%` } as CSSProperties}
       >
         <main className="view" id="view" ref={viewRef} tabIndex={-1}>
+          {view.page === "missing" ? null : (
+            <h1 className="vh">{VIEW_LABELS[view.page]}</h1>
+          )}
           <PageBoundary resetKey={view.page}>
             <ViewOf view={view} />
           </PageBoundary>
         </main>
         {open ? (
-          <>
+          // Where it covers the view, it is the page.
+          <div
+            className="details"
+            role={narrow ? "main" : "complementary"}
+            aria-label="Details"
+          >
             <Splitter share={share} onShare={setShare} frame={windowRef} />
-            <aside
-              className="pane"
-              id="pane"
-              ref={paneRef}
-              tabIndex={-1}
-              aria-label="Details"
-            >
+            <div className="pane" id="pane" ref={paneRef} tabIndex={-1}>
               <PageBoundary resetKey={paneKey}>
                 <PaneOf open={open} />
               </PageBoundary>
-            </aside>
-          </>
+            </div>
+          </div>
         ) : null}
       </div>
       <ViewLinks className="tabbar" />

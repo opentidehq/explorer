@@ -176,7 +176,7 @@
   color: var(--ink);
 }
 .cvg-rows {
-  --cols: minmax(150px, 260px) 64px minmax(180px, 1fr) 90px 80px 130px 70px;
+  --cols: minmax(150px, 260px) 64px minmax(180px, 1fr) 90px 112px 130px 90px;
 }
 .cvg-rows .td-share {
   display: grid;
@@ -406,7 +406,7 @@
   grid-template-columns: minmax(0, 1fr) 62px;
 }
 .cvg-factor[data-off] {
-  opacity: 0.45;
+  color: var(--faint);
 }
 .cvg-factor[data-off] .cvg-points i {
   background: var(--line);
@@ -552,7 +552,7 @@
 /* Beside the pane, and on smaller windows ------------------------------------------------------ */
 @container view (max-width: 1100px) {
   .cvg-rows {
-    --cols: minmax(140px, 220px) 58px minmax(120px, 1fr) 84px 72px 118px 60px;
+    --cols: minmax(140px, 220px) 58px minmax(120px, 1fr) 84px 108px 118px 82px;
   }
   .cvg-top {
     grid-template-columns: minmax(0, 1fr) 260px;
@@ -584,7 +584,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .cvg-rows {
-    --cols: minmax(110px, 1fr) 54px minmax(90px, 1.2fr) 100px 60px;
+    --cols: minmax(110px, 1fr) 54px minmax(90px, 1.2fr) 118px 84px;
   }
   .cvg-rows :is(.td-production, .td-rule) {
     display: none;
@@ -636,7 +636,7 @@
     max-height: 38%;
   }
   .cvg-rows {
-    --cols: minmax(90px, 1.2fr) 52px minmax(80px, 1fr) 50px;
+    --cols: minmax(90px, 1.2fr) 52px minmax(70px, 0.8fr) 84px;
   }
   .cvg-rows .td-objective {
     display: none;
@@ -649,6 +649,17 @@
   }
   .cvg-detailed {
     --cols: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+@container view (max-width: 560px) {
+  .cvg-factors {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cvg-factors > * {
+    flex: none;
   }
 }
 @container view (max-width: 500px) {
@@ -671,26 +682,5 @@
   }
   .cvg-loose > li {
     height: 36px;
-  }
-}
-/* The parts have a row to themselves, so none is cut. */
-@container view (max-width: 500px) {
-  .toolbar-row:has(
-    > .tabs:is([aria-label="Coverage"], [aria-label="Visibility"])
-  ) {
-    flex-wrap: wrap;
-  }
-  .toolbar-row > .tabs:is([aria-label="Coverage"], [aria-label="Visibility"]) {
-    flex: 1 0 100%;
-    height: 40px;
-  }
-}
-@container view (max-width: 640px) {
-  .toolbar-row:has(> .tlp) {
-    flex-wrap: wrap;
-  }
-  .toolbar-row:has(> .tlp) > .tabs {
-    flex: 1 0 100%;
-    height: 40px;
   }
 }

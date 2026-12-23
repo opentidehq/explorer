@@ -52,8 +52,8 @@ export function shows(
       return objects.length > 0;
     case "gaps":
       return objects.length > 0 && !detections;
-    case "detected":
-      return detections > 0;
+    case "objective":
+      return coverageLevel({ objects, detections }) === "described";
     case "rules":
       return objects.some(({ role }) => role === "rule");
   }
@@ -64,7 +64,7 @@ export function showCounts(
   techniques: Iterable<AttackTechniqueMapping>,
   theirs: ReadonlySet<string> | null = null,
 ): Record<AttackShow, number> {
-  const counts = { used: 0, gaps: 0, detected: 0, rules: 0, all: 0 };
+  const counts = { used: 0, gaps: 0, objective: 0, rules: 0, all: 0 };
   for (const technique of techniques) {
     for (const show of ATTACK_SHOWS) {
       if (shows(show, technique, theirs)) counts[show] += 1;
@@ -120,7 +120,10 @@ export interface TacticStanding {
   total: number;
   /** Those an object names. */
   used: number;
+  /** By a rule. */
   detected: number;
+  /** With an objective, and no rule. */
+  objective: number;
   gaps: number;
 }
 
@@ -135,12 +138,14 @@ export interface TacticColumn {
 export function standingOf(
   techniques: Iterable<AttackTechniqueMapping>,
 ): TacticStanding {
-  const standing = { total: 0, used: 0, detected: 0, gaps: 0 };
-  for (const { objects, detections } of techniques) {
+  const standing = { total: 0, used: 0, detected: 0, objective: 0, gaps: 0 };
+  for (const technique of techniques) {
     standing.total += 1;
-    if (!objects.length) continue;
+    const level = coverageLevel(technique);
+    if (level === "none") continue;
     standing.used += 1;
-    if (detections) standing.detected += 1;
+    if (level === "rule") standing.detected += 1;
+    else if (level === "described") standing.objective += 1;
     else standing.gaps += 1;
   }
   return standing;

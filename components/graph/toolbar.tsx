@@ -15,6 +15,7 @@ import {
   ListIcon,
   SwapIcon,
 } from "@/components/shell/icons";
+import { Tabs } from "@/components/ui/tabs";
 import { FilterBox, Segments } from "@/components/ui/segments";
 import {
   graphView,
@@ -157,7 +158,7 @@ export function GraphToolbar({
   return (
     <div className="toolbar" role="group" aria-label="What the graph shows">
       <div className="toolbar-row gr-tools">
-        <div className="seg" role="group" aria-label="Graph of">
+        <Tabs label="Graph of">
           {MODES.map(({ value, label }) => (
             <RouteLink
               key={value}
@@ -166,12 +167,12 @@ export function GraphToolbar({
                   ? view
                   : graphView(value, { at, query: view.query })
               }
-              aria-current={value === view.mode ? "true" : undefined}
+              aria-current={value === view.mode ? "page" : undefined}
             >
               {label}
             </RouteLink>
           ))}
-        </div>
+        </Tabs>
         {view.mode === "around" ? <Trail trail={trail} /> : null}
         {view.mode === "paths" ? (
           <Ends view={view} at={at} to={to} order={order} />
@@ -184,7 +185,7 @@ export function GraphToolbar({
         )}
         <FilterBox
           label="Find in the graph"
-          placeholder="Find, or stage: actor: technique:"
+          placeholder="Find"
           value={view.query}
           onChange={(query) =>
             navigate({ view: { ...view, query } }, { replace: true })

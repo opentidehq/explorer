@@ -120,7 +120,7 @@ function commands(catalog: Catalog, about: Opened | null): PaletteEntry[] {
       ? [
           go(
             "undetected",
-            "Threats nothing detects, most critical first",
+            "Threats without an objective, most critical first",
             { view: UNDETECTED, open: null },
             plural(undetected, "threat"),
           ),

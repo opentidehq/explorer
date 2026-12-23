@@ -47,7 +47,7 @@ export function useShortcuts() {
       const at = from === null ? -1 : sequence.indexOf(from);
       const id = at < 0 ? sequence[0] : sequence[at + by];
       if (!id) return false;
-      actions.openObject(id, { replace: route.open?.kind === "object" });
+      actions.stepTo(id, { replace: route.open?.kind === "object" });
       return true;
     };
 

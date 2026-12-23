@@ -59,7 +59,7 @@ let pressed: "previous" | "next" | null = null;
 /** The object before and after this one, in the order of the view beside it. */
 function Steps({ id }: { id: string }) {
   const sequence = useExplorer((s) => s.sequence);
-  const { openObject: open } = useExplorerActions();
+  const { stepTo } = useExplorerActions();
   const catalog = useCatalog();
   const ref = useRef<HTMLSpanElement>(null);
   const at = sequence.indexOf(id);
@@ -90,7 +90,7 @@ function Steps({ id }: { id: string }) {
         onClick={() => {
           if (!to) return;
           pressed = which;
-          open(to, { replace: true });
+          stepTo(to, { replace: true });
         }}
       >
         {icon}
@@ -198,24 +198,24 @@ function State({ summary }: Pick<ObjectProps, "summary">) {
     ...new Set(rules.flatMap((rule) => summaries.get(rule)?.platforms ?? [])),
   ];
   const words = {
-    none: "Nothing watches for this yet",
+    none: "No objective covers it yet",
     objective:
       type === "threat"
-        ? "An objective watches for it, no rule yet"
+        ? "An objective covers it, no rule yet"
         : "No rule looks for it yet",
     rule:
       type === "objective"
         ? "Rules look for it"
         : type === "signal"
           ? "A rule looks for it"
-          : "Detected by a rule",
+          : "A rule looks for it",
   }[state];
   return (
     <p className="ob-state" data-state={state}>
       <DetectionMark state={state} decorative />
       {state === "rule" && rules.length > 1 && type !== "signal"
         ? type === "threat"
-          ? `Detected by ${rules.length} rules`
+          ? `${rules.length} rules look for it`
           : `${rules.length} rules look for it`
         : words}
       {state === "rule" ? <Platforms platforms={platforms} /> : null}

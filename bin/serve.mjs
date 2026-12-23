@@ -176,10 +176,15 @@ const IMMUTABLE = /[\\/]_next[\\/]static[\\/]/;
  * @param {string} file
  */
 function sendFile(req, res, status, file) {
+  // One open file from here on: a rebuild that replaces it cannot make the headers describe
+  // another file than the body.
+  let fd;
   let stat;
   try {
-    stat = fs.statSync(file);
+    fd = fs.openSync(file, "r");
+    stat = fs.fstatSync(fd);
   } catch {
+    if (fd !== undefined) fs.closeSync(fd);
     res
       .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
       .end("Unreadable file");
@@ -198,6 +203,7 @@ function sendFile(req, res, status, file) {
         : "no-cache",
   };
   if (status === 200 && req.headers["if-none-match"] === etag) {
+    fs.closeSync(fd);
     res.writeHead(304, caching).end();
     return;
   }
@@ -208,21 +214,16 @@ function sendFile(req, res, status, file) {
     "X-Content-Type-Options": "nosniff",
   };
   if (req.method === "HEAD") {
+    fs.closeSync(fd);
     res.writeHead(status, headers).end();
     return;
   }
-  const stream = fs.createReadStream(file);
-  stream.once("open", () => {
-    res.writeHead(status, headers);
-    stream.pipe(res);
-  });
-  stream.once("error", () => {
-    if (res.headersSent) res.destroy();
-    else
-      res
-        .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
-        .end("Unreadable file");
-  });
+  const stream = fs.createReadStream(file, { fd });
+  // The status is already sent: all that is left is to cut the answer short.
+  stream.once("error", () => res.destroy());
+  res.once("close", () => stream.destroy());
+  res.writeHead(status, headers);
+  stream.pipe(res);
 }
 
 const LOOPBACK = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i;

@@ -443,7 +443,6 @@
 }
 .gr-panel-button {
   flex: none;
-  margin-left: -10px;
 }
 .gr-panel-button[aria-pressed="true"]:hover {
   background: var(--lift);
@@ -754,6 +753,7 @@
   color: var(--ink);
 }
 .gr-start .n {
+  flex: none;
   margin-left: auto;
 }
 
@@ -846,7 +846,7 @@
 }
 @media (max-width: 640px) {
   .gr-switch {
-    min-height: 40px;
+    min-height: 44px;
   }
   /* Two fingers zoom; the way back to all of it stays. */
   .gr-zoom button {
@@ -860,7 +860,7 @@
     height: 44px;
   }
   .gr-key button {
-    min-height: 40px;
+    min-height: 44px;
   }
   .gr-minimap {
     display: none;
