@@ -34,24 +34,26 @@ const stopAt = ({ line, character }: Position): Stop => `${line}:${character}`;
 let wrapping = false;
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
-    if (!copied) return;
-    const done = setTimeout(() => setCopied(false), 1600);
+    if (!said) return;
+    const done = setTimeout(() => setSaid(null), 1600);
     return () => clearTimeout(done);
-  }, [copied]);
+  }, [said]);
   return (
     <button
       type="button"
-      onClick={() => {
-        navigator.clipboard
-          ?.writeText(text)
-          .then(() => setCopied(true))
-          // Refused: the code stays selectable.
-          .catch(() => {});
+      onClick={async () => {
+        try {
+          // A page that is not served over HTTPS has no clipboard at all.
+          await navigator.clipboard.writeText(text);
+          setSaid("Copied");
+        } catch {
+          setSaid("Not allowed");
+        }
       }}
     >
-      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      <span aria-live="polite">{said ?? "Copy"}</span>
     </button>
   );
 }

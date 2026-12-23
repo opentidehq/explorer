@@ -1,6 +1,6 @@
 # opentide Explorer
 
-Deployable static application for interactively exploring opentide objects — threats, objectives, signals, rules, and threat chains — in the opentide.org design language: white and Pantone Reflex Blue in light mode, black and EU Yellow in dark, Inter and JetBrains Mono.
+An app for a detection library built with [opentide](https://opentide.org): its threats, objectives, signals and rules, how they chain, and what is detected. It is a static site, so it deploys to any host.
 
 ## Run it on a corpus
 
@@ -41,8 +41,8 @@ A build runs in a copy of the app, in `.opentide-explorer/` beside the outermost
 
 Versions follow [Semantic Versioning](https://semver.org/) and are listed in [CHANGELOG.md](CHANGELOG.md). To cut one:
 
-1. In a pull request, set the version (`npm version 0.6.0 --no-git-tag-version`) and write its CHANGELOG.md section (the first paragraph is the summary; how to write the rest: [`.agents/skills/release-notes/SKILL.md`](.agents/skills/release-notes/SKILL.md)); `node scripts/release.mjs check v0.6.0` confirms they agree.
-2. Merge it, then run the **Release** workflow on `main` (Actions → Release → Run workflow). Pushing a `v0.6.0` tag does the same.
+1. In a pull request, set the version (`npm version 1.1.0 --no-git-tag-version`) and write its CHANGELOG.md section (the first paragraph is the summary; how to write the rest: [`.agents/skills/release-notes/SKILL.md`](.agents/skills/release-notes/SKILL.md)); `node scripts/release.mjs check v1.1.0` confirms they agree.
+2. Merge it, then run the **Release** workflow on `main` (Actions → Release → Run workflow). Pushing a `v1.1.0` tag does the same.
 
 [`publish.yml`](.github/workflows/publish.yml) checks the release, packs the package and proves it installs and builds a site with technique names (`node scripts/check-package.mjs`, which CI also runs on every pull request), opens the GitHub Release from the changelog (creating the tag), then publishes that same tarball to npm with provenance. `npm pack` writes the vocabulary from a specifications checkout and vendors the language server, and fails without either. A run that made the release but could not publish can be run again.
 
@@ -148,12 +148,11 @@ Data is loaded from `public/data/*.json`. During local dev, `scripts/generate-mo
 
 ### Design
 
-The UI follows [opentide.org](https://opentide.org): tokens in `app/globals.css` mirror the site's
-`--landing-*` set, the header is the site's floating glass pill with the official logotype
-(`components/brand/opentide-mark.tsx`, inlined so it follows the theme), content sits in 1px-bordered
-panels on the band colour, and real artefacts (YAML, queries) render in deep-tide navy code panels.
-Object types read as depth: threats are the slate landscape, objectives blue, signals foam, and
-rules the amber light of a detection firing. Fonts are vendored in `lib/fonts/` (Inter, JetBrains Mono), so a build needs no network.
+The look is [opentide.org](https://opentide.org)'s: Reflex Blue, yellow and white, flat, in one
+light theme. Red marks a threat that nothing detects and yellow one that something does,
+everywhere. Styles are plain CSS in `styles/`, one file per view on the tokens and shared parts of
+`base.css` and `shell.css`. Fonts are vendored in `lib/fonts/` (Geist, JetBrains Mono), so a build
+needs no network.
 
 ### Build CLI
 
@@ -165,54 +164,40 @@ node bin/opentide-explorer.mjs build --exports-dir ../library/.opentide/exports
 
 ## Features
 
-- **Graph** — the corpus on a WebGL canvas (sigma.js): detection edges down the ontology, threat
-  chaining between threats. Hover or pick an object and its chain lights up with moving dashes and
-  the field each link travels on (`threats`, `signals[]`, `detection_model`). ForceAtlas2 runs in a
-  web worker, so the layout never blocks the page; kill-chain bands and vocabulary values are layers.
-- **Catalogue** — threats, the objectives that cover them (with their signals) and the rules that
-  implement them, in three columns. Threats with an objective come first; the rest are the gaps.
-  Selecting an object pulls its chain to the top and draws connectors across the columns.
-- **ATT&CK** — Enterprise, ICS and Mobile matrices as a heatmap: techniques filled by how many
-  objectives, signals and rules detect them, threat-only techniques marked as gaps. A technique
-  counts on its own, not with its sub-techniques, and a share is always of one matrix, here as in
-  the overview.
-- **Visibility** — the telemetry a corpus declares and how its detections use it, when the corpus
-  exported it (`opentide generate explorer --include-visibility`): tiles for log sources, those
-  without columns, those no detection uses and datasets rules read that no log source declares;
-  log sources as cards with search and a filter by system; and a page per log source with its
-  columns and the rules (by query or through a signal) and objectives that use it. The view carries
-  the export's TLP marking. A rule's, signal's or objective's inspector links to the log sources it
-  uses. Without the export there is no Visibility view: the export is opt-in because a telemetry
-  inventory says what an organisation cannot see.
-- **Search** — free text plus `field:value` clauses (`type:rule technique:T1059 platform:sentinel`)
-  and `field!=value` exclusions (`type!=rule`), with suggestions from the corpus and its
-  vocabularies. Side by side, values of one field are alternatives and different fields must all
-  match; `AND` requires both sides (`technique:T1059 AND technique:T1003`) and `OR` either
-  (`type:threat OR platform:splunk`), with `AND` binding tighter; only capitals join, and a
-  lowercase `and`/`or` is skipped. Quotes keep a phrase whole
-  (`"command and control"`), and case and accents do not matter. A value the corpus has means that
-  value (`platform:sentinel` is not `sentinel_one`); any other matches the values that contain it,
-  and an actor answers to its names and aliases (`actor:APT28`). Reach and deployment are clauses too (`reach:chains`,
-  `deploy:staging`), set by the rail's reach control; `deploy:` follows where a rule runs, while
-  `status:` matches the status an object shows; any other word is text, as is a clause whose
-  value means nothing for its field (`type:rules`). ⌘K jumps to any object.
-- **Inspector** — each object's description, facts, ATT&CK techniques, vocabulary values with their
-  definitions, rule queries per integration, its links read from the fields that hold them, and its
-  YAML with a link to the file at the bundle's commit. With nothing selected it shows the library's
-  coverage, integrations and most-chained threats.
-- **Language server** — the opentide language server (`opentide-lsp`), compiled to WebAssembly,
-  runs in a web worker once an object with code is opened. It colours queries and YAML, shows a
-  hover card for tables, columns, operators, functions and fields, and underlines its findings. The
-  inspector's **checks** tab lists them by severity; a click opens the line in the File tab.
-  Findings about the reader's own workspace (`platform_not_enabled`) are left out. A signal an
-  objective embeds is checked with its objective's file. A signal's example queries, in a language
-  the server knows, are coloured and hoverable on their own, without findings. Every card is
-  reachable from the keyboard: Tab into a panel, then the arrow keys, Home and End move between
-  tokens, Enter toggles a card and Escape closes it.
-- **Permalinks** — `/threats/[uuid]/`, `/objectives/[uuid]/`, `/signals/[uuid]/`, `/rules/[uuid]/`
-  open the explorer on that object, with per-object titles and descriptions for link previews. The
-  address bar tracks the selection (`?o=`), view (`?v=`) and search (`?q=`); Back returns to the
-  previous object.
+- **Library**: every object as a list or a map, grouped, sorted and filtered, with the open object
+  beside it: its text, facts, ATT&CK techniques, links, queries and file.
+- **Graph**, in three modes.
+  - **Overview**: the whole library in clusters by tactic, surface, kill chain step, criticality or
+    links. An object with several values stands once, under the one it has most; pointing at a
+    cluster's name lights all that share it.
+  - **Neighbours**: what comes before and after an object, what it is a form of and what detects
+    it. Walk from one to the next, or unfold them in place.
+  - **Paths**: the attack paths through a threat, or from one to another, where each is first
+    caught, and where a rule would catch most of the rest.
+- **ATT&CK**: the Enterprise, ICS and Mobile matrices, coloured by detection, with actors laid over
+  them, a filter by platform and an export for ATT&CK Navigator. A technique counts on its own, not
+  with its sub-techniques.
+- **Coverage**: how far detection gets, from known threats to rules in production, by kill chain,
+  tactic, actor, surface, platform or criticality, or two of them against each other; which gaps to
+  close first, and why; and loose ends such as objectives without a rule. Tables export as CSV.
+- **Visibility**: which platforms and log sources detections rely on, and what is lost with one. A
+  library that exports its telemetry (`opentide generate explorer --include-visibility`) also gets
+  its log sources, their columns and the gaps it already has the logs for, under the export's TLP
+  marking. The export is opt-in because it says what an organisation cannot see.
+- **Checks**: every object checked by the opentide language server, with the findings by code or by
+  object. A finding opens its line.
+- **Code** is coloured by the same language server, with hover cards for tables, columns, operators,
+  functions and fields, and its findings underlined. From the keyboard: Tab into a box, then the
+  arrow keys, Home and End move between tokens, Enter toggles a card and Escape closes it.
+- **Search** takes words and `field:value` clauses (`type:rule technique:T1059 platform:sentinel`),
+  and `field!=value` to exclude. Values of one field are alternatives and different fields must all
+  match; `AND` and `OR`, in capitals, join clauses, and quotes keep a phrase whole. Filters write
+  the same clauses. An actor answers to its aliases (`actor:APT28`).
+- **Keyboard**: Ctrl K or ⌘K goes to anything, `1` to `6` to the views, `J` and `K` to the next and
+  previous object, `/` to the search. `?` lists all shortcuts.
+- **Links**: the address holds the whole window, so any view can be shared. Every object has its own
+  page (`/threats/[uuid]/`, `/objectives/…`, `/signals/…`, `/rules/…`) with a title and
+  description for previews. Addresses of earlier versions (`?o=`, `?v=`) still open.
 
 ## Data
 
@@ -242,8 +227,8 @@ specifications checkout, and refuse a partial one. Exports that hold an `explore
 the sha256 pinned in the script (`LSP_PIN`, from the release's `SHA256SUMS`). `pnpm build`,
 `npm pack` and `opentide-explorer build` in a checkout run it; the npm package ships `public/lsp/`, so
 `npx @opentide/explorer build` works offline. `public/lsp-worker.js` loads it in a module worker
-when an object with code is opened; the regex highlighter paints first and the server's answer
-replaces it. The rail's checks section runs every object through it in small batches (closing each
+when an object with code is opened; the explorer's own highlighter paints first and the server's
+answer replaces it. The Checks view runs every object through it in small batches (closing each
 document once its findings are in) and keeps the result in `localStorage` for the bundle's
 `generatedAt`; findings are shown by field, since the server reads the explorer's own YAML, not the
 corpus file.
@@ -253,7 +238,7 @@ corpus file.
 | `OPENTIDE_LSP_WASM_DIR` | Copy a local `opentide-wasm` web build from this folder instead of downloading |
 | `OPENTIDE_LSP_REQUIRED` | `1`: fail when it cannot be vendored (CI and publishing set it)                |
 
-Without it the explorer builds and works as before, with no hover, server colours or checks. To
+Without it the explorer builds and works, with no hover, server colours or checks. To
 move to a newer engine, set `LSP_PIN` to the release's version and its sha256.
 
 ## Related projects

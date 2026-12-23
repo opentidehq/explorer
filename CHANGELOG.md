@@ -1,19 +1,68 @@
 # Changelog
 
-Notable changes to the opentide explorer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before 1.0, a minor version may change the CLI and the export format it reads.
+Notable changes to the opentide explorer, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Each version's first paragraph is its summary: the GitHub Release and [opentide.org/releases](https://opentide.org/releases/explorer/) show it above the change lists. How to write a version: [`.agents/skills/release-notes/SKILL.md`](.agents/skills/release-notes/SKILL.md). Versions before 0.5.0 were tagged after the fact, on the commit each one shipped as; they were not published to npm.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-23
+
+A new explorer: attack paths, ATT&CK, coverage and visibility in one app, with code checked by the opentide language server.
+
+### Upgrade
+
+- Use Node 22.12 or newer.
+- If a script calls `bin/build.mjs`, run `npx @opentide/explorer build` instead.
+- If a script passes `--schemas-dir`, drop it: the package carries the vocabularies.
+- If `--output` names a folder with other files in it, choose a folder of its own.
+- In a checkout of this repository, run `pnpm codegen:specs` once before a build.
+
+### Breaking
+
+- **`--schemas-dir` is gone.** The package carries ATT&CK, the actors and the surfaces, so a build needs no specifications checkout ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **`bin/build.mjs` is no longer a command.** `opentide-explorer build` is the only way to build ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **An unknown option or a missing value stops the command**, with exit code 2 ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **`--output` refuses a folder that holds anything but an earlier build** ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **`serve` keeps the base path of a build.** A site built for `/library` is served under `/library/` ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **Node 22.12 is the oldest supported version** ([#119](https://github.com/opentidehq/explorer/pull/119)).
+- **There is no dark mode.** The explorer has one theme, the one of opentide.org.
 
 ### Added
 
-- **The opentide language server runs in the explorer.** Queries and object YAML are coloured by the engine, and hovering a table, column, operator, function or field shows what the server knows about it ([#93](https://github.com/opentidehq/explorer/issues/93)).
-- **A checks tab for every object.** It lists the language server's findings by severity, with their code and field; a click opens the line in the File tab, and the code panels underline the same findings.
-- **Example queries are coloured by the language server too.** A signal's examples in KQL, SPL, ES|QL, EQL, Kibana KQL, Lucene, Falco, CQL, YARA-L, Exabeam, Datadog or YARA get the engine's colours and hover cards, without findings, since examples can be fragments ([#95](https://github.com/opentidehq/explorer/issues/95)).
-- **Hover cards work from the keyboard.** Tab into a code panel to reach its first token; the arrow keys, Home and End move between tokens, each showing its card; Enter toggles it and Escape closes it.
-- **Check the whole corpus from the rail.** The checks section runs every object through the language server, lists the findings by code with the objects and fields each is on, and narrows the graph and catalogue to the objects with a code, or with any error; a result is kept for its bundle until it changes ([#94](https://github.com/opentidehq/explorer/issues/94)).
-- **`opentide-explorer build` ships the language server with the site.** The npm package carries it, so builds work offline; `OPENTIDE_LSP_WASM_DIR` uses a local build instead. A build without it works as before.
+#### Graph
+
+- **The whole library in clusters.** Group it by tactic, surface, kill chain, criticality or links, and zoom into any cluster by its name.
+- **Walk from object to object.** Neighbours shows what comes before and after a threat, and what detects it, down to the rule.
+- **Attack paths.** See every path through a threat, or between two, where it is first caught, and where one rule would catch most of the rest.
+
+#### Coverage and ATT&CK
+
+- **A Coverage view.** It counts threats from known to detected in production, by kill chain, tactic, actor, surface, platform or criticality, or by two at once. Tables export as CSV.
+- **What to detect next.** Coverage ranks the gaps and shows the reasons, each of which can be turned off.
+- **ATT&CK by actor and platform.** Lay actors over the matrix, count one platform's rules only, and export a layer for ATT&CK Navigator.
+- **Visibility for every library.** See what depends on each platform and log source. With the visibility export, also see which gaps you have the logs for.
+
+#### Code and checks
+
+- **Queries and YAML are coloured by the opentide language server.** Point at a table, column, operator, function or field to read what it is ([#93](https://github.com/opentidehq/explorer/issues/93)).
+- **A Checks view.** It checks every object, lists the findings by code or object, and opens each at its line ([#94](https://github.com/opentidehq/explorer/issues/94)).
+- **Example queries are coloured too**, in every language the server knows ([#95](https://github.com/opentidehq/explorer/issues/95)).
+- **Builds work offline.** The npm package carries the language server and the vocabularies.
+
+#### Getting around
+
+- **Filters by stage, tactic, surface, criticality and detection**, as menus or as search clauses such as `detection:none`.
+- **Go to anything with Ctrl K or ⌘K.** `1` to `6` switch views, `J` and `K` step through objects, and `?` lists all shortcuts.
+- **Any window is a link.** The address holds the view, its filters and the open object.
+
+### Changed
+
+- **A new design, in the look of opentide.org.** The list, graph or matrix stays in sight beside the object you read. On a phone each fills the screen.
+- **Addresses are shorter.** Links to earlier versions still open.
+- **Pages load less.** Each object is stored once in the data, and only the vocabulary terms a library uses are sent ([#119](https://github.com/opentidehq/explorer/pull/119)).
+
+### Fixed
+
+- **Exports of the `opentide` command build as they are**, with technique, actor and surface names ([#119](https://github.com/opentidehq/explorer/pull/119)).
 
 ## [0.6.0] - 2026-11-06
 
@@ -117,6 +166,7 @@ First release: a searchable graph of a corpus's threats, objectives, signals and
 - **A static export for GitHub Pages**, which the `opentide` CI can build.
 - **Dark and light themes**, remembered between visits.
 
+[1.0.0]: https://github.com/opentidehq/explorer/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/opentidehq/explorer/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/opentidehq/explorer/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/opentidehq/explorer/compare/v0.4.0...v0.5.0

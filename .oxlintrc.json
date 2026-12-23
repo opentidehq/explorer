@@ -31,8 +31,6 @@
     // the segmented controls use ARIA roles on purpose.
     "jsx-a11y/prefer-tag-over-role": "off",
     "jsx-a11y/no-static-element-interactions": "off",
-    // `sigma` and `graphology` document their default exports.
-    "import/no-named-as-default": "off",
     // CSS and next-env.d.ts imports are side effects by design.
     "import/no-unassigned-import": "off",
     // Worker and MessagePort postMessage take no targetOrigin.
