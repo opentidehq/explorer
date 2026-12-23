@@ -221,8 +221,8 @@ describe("ChecksView", () => {
   });
 
   it("goes on while the reader is elsewhere, and cancels on request", async () => {
-    let release = () => {};
-    server.hold = new Promise((resolve) => (release = resolve));
+    const held = Promise.withResolvers<void>();
+    server.hold = held.promise;
     const catalog = await show();
     await waitFor(() => expect(status()).toMatch(/^Checking 1 of/));
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(
@@ -233,7 +233,7 @@ describe("ChecksView", () => {
     expect(status()).toMatch(/^Checking 1 of/);
     press("Cancel");
     expect(status()).toMatch(/^Stopped after 1 of/);
-    await act(async () => release());
+    await act(async () => held.resolve());
     expect(status()).toMatch(/^Stopped after 1 of/);
     press("Check again");
     await finished();

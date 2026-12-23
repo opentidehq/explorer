@@ -68,13 +68,18 @@ export function subTechniqueName(
   return sub.name.startsWith(prefix) ? sub.name.slice(prefix.length) : sub.name;
 }
 
-const LONG_WORD = /[a-z]{12,}/gi;
+const LONG_WORD = /[a-z]{10,}/gi;
 const ENDING =
-  /^(.{4,}?)(cation|tation|ation|ading|structure|phishing|naissance)$/i;
+  /^(.{3,}?)(tration|mation|cation|tation|ation|ading|structure|phishing|naissance|ments?|mental|bilities|tories|graphy|promise|sonate|dencies)$/i;
 
-/** A name with soft hyphens in its longest words, which a narrow column would cut anywhere. */
+/**
+ * A name with soft hyphens in its longest words, and a place to break after a slash: a narrow
+ * column would cut them anywhere.
+ */
 export function hyphenated(name: string): string {
-  return name.replace(LONG_WORD, (word) => word.replace(ENDING, "$1\u00ad$2"));
+  return name
+    .replace(LONG_WORD, (word) => word.replace(ENDING, "$1\u00ad$2"))
+    .replaceAll("/", "/\u200b");
 }
 
 export interface TechniqueFamily {

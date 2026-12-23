@@ -211,9 +211,13 @@ describe("helpers", () => {
     expect(hyphenated("Modify Authentication Process")).toBe(
       "Modify Authenti\u00adcation Process",
     );
-    expect(hyphenated("System Information Discovery")).toBe(
-      "System Information Discovery",
+    expect(hyphenated("Environmental Keying")).toBe(
+      "Environ\u00admental Keying",
     );
+    expect(hyphenated("SMB/Windows Admin Shares")).toBe(
+      "SMB/\u200bWindows Admin Shares",
+    );
+    expect(hyphenated("System Time Discovery")).toBe("System Time Discovery");
   });
 
   it("lists threats first, then each type by name", () => {

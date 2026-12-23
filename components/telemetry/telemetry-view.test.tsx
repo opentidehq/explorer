@@ -157,9 +157,9 @@ describe("TelemetryView", () => {
   });
 });
 
-describe("SourcePane", () => {
-  const pane = () => screen.getByRole("complementary");
+const pane = () => screen.getByRole("complementary");
 
+describe("SourcePane", () => {
   it("lists what reads a log source and its columns", () => {
     show({}, "/telemetry/?source=sentinel:SecurityEvent");
     expect(pane().textContent).toContain("1 rule depends on it.");
