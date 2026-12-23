@@ -5,6 +5,7 @@
  * object, with their field path, since the YAML the server reads is the explorer's own
  * re-serialisation, not the corpus file: its line numbers would point nowhere.
  */
+import { idle } from "@/lib/explorer/idle";
 import { asRecord, emptyIndex } from "@/lib/opentide/json";
 import type { LspClient } from "./client";
 import {
@@ -65,23 +66,6 @@ export function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
     message: diagnostic.message,
     field: fieldPath(diagnostic),
   };
-}
-
-/** Waits for the browser to be idle (or a tick, where there is no idle callback). */
-export function idle(): Promise<void> {
-  return new Promise((resolve) => {
-    const scope = globalThis as typeof globalThis & {
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
-    };
-    if (typeof scope.requestIdleCallback === "function") {
-      scope.requestIdleCallback(() => resolve(), { timeout: 500 });
-    } else {
-      setTimeout(resolve, 0);
-    }
-  });
 }
 
 export class CheckCancelled extends Error {

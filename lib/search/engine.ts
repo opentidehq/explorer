@@ -1,3 +1,4 @@
+import { idle } from "@/lib/explorer/idle";
 import { platformId } from "@/lib/opentide/platforms";
 import type {
   BundleObjectSummary,
@@ -17,8 +18,9 @@ import { foldText } from "@/lib/search/text";
 
 /**
  * Catalogue search: plain substring matching over folded text, synchronously on every
- * keystroke. A few hundred objects take well under a millisecond and 5,000 about 15; an
- * object's body is read the first time a search looks past its name.
+ * keystroke. A few hundred objects take well under a millisecond and 5,000 about 15. An
+ * object's body is read the first time a search looks past its name, or before that by
+ * `warmSearch`.
  */
 
 const TECHNIQUE_RE = /^T\d{4}(\.\d{3})?$/i;
@@ -120,6 +122,11 @@ class IndexedDocument {
     ].join("\n");
     return this.text;
   }
+
+  /** Read the body now rather than in a search. */
+  warm(): void {
+    void this.hay;
+  }
 }
 
 /** A value as a clause can write it: quotes have no place in one. */
@@ -136,30 +143,52 @@ export interface SearchIndex {
   entries: IndexedDocument[];
   /** Entries by lower-case UUID. */
   byId: Map<string, IndexedDocument>;
-  /** Every value the corpus has, per field. */
-  known: Record<ValueField, ReadonlySet<string>>;
+  /** Every value the corpus has for a field. */
+  known: (field: ValueField) => ReadonlySet<string>;
 }
 
 export function createSearchIndex(documents: SearchDocument[]): SearchIndex {
   const entries = documents.map((doc) => new IndexedDocument(doc));
-  const known = (field: ValueField) =>
-    new Set(entries.flatMap((entry) => entry.values[field]));
+  const known = new Map<ValueField, ReadonlySet<string>>();
   return {
     entries,
     byId: new Map(
       entries.map((entry) => [entry.doc.uuid.toLowerCase(), entry]),
     ),
-    known: {
-      types: known("types"),
-      uuids: known("uuids"),
-      platforms: known("platforms"),
-      statuses: known("statuses"),
-      techniques: known("techniques"),
-      actors: known("actors"),
-      schemas: known("schemas"),
-      tlps: known("tlps"),
+    known(field) {
+      let values = known.get(field);
+      if (!values) {
+        values = new Set(entries.flatMap((entry) => entry.values[field]));
+        known.set(field, values);
+      }
+      return values;
     },
   };
+}
+
+/** How long one slice of `warmSearch` may hold the page, in milliseconds. */
+const WARM_SLICE_MS = 8;
+
+/**
+ * Read every body while the page is idle, so the first search of a large corpus does not wait
+ * for all of them at once. A search that comes sooner reads what is left.
+ */
+export async function warmSearch(
+  index: SearchIndex,
+  signal: AbortSignal,
+  wait: () => Promise<void> = idle,
+): Promise<void> {
+  const entries = index.entries.values();
+  for (;;) {
+    await wait();
+    if (signal.aborted) return;
+    const end = performance.now() + WARM_SLICE_MS;
+    do {
+      const { value: entry, done } = entries.next();
+      if (done) return;
+      entry.warm();
+    } while (performance.now() < end);
+  }
 }
 
 function includesTechnique(techniques: readonly string[], id: string): boolean {
@@ -189,7 +218,7 @@ function valueTest(
         ? foldTlp(value)
         : foldValue(value);
   const whole =
-    field === "types" || field === "uuids" || index.known[field].has(wanted);
+    field === "types" || field === "uuids" || index.known(field).has(wanted);
   return whole
     ? (values) => values.includes(wanted)
     : (values) => values.some((v) => v.includes(wanted));

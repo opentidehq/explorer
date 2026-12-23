@@ -109,6 +109,52 @@ export interface VocabGraphLayer {
   edges: CorpusEdge[];
 }
 
+/**
+ * Each object's part of the layer. The bundle and the vocabulary never change, and a search
+ * rebuilds the layer on every keystroke while it is shown.
+ */
+const objectLayers = new WeakMap<
+  VocabIndex,
+  WeakMap<ObjectBody, VocabGraphLayer>
+>();
+
+function objectLayer(
+  summary: BundleObjectSummary,
+  body: ObjectBody,
+  vocabIndex: VocabIndex,
+): VocabGraphLayer {
+  let layers = objectLayers.get(vocabIndex);
+  if (!layers) objectLayers.set(vocabIndex, (layers = new WeakMap()));
+  let layer = layers.get(body);
+  if (!layer) {
+    layer = { nodes: [], edges: [] };
+    // An object's references are distinct terms, so each is one edge.
+    for (const { bucket, term, fieldLabel } of collectObjectVocabReferences(
+      summary,
+      body,
+      vocabIndex,
+    )) {
+      const id = vocabNodeId(bucket, term);
+      layer.nodes.push({
+        id,
+        label: formatVocabDisplayName(term),
+        type: "vocab",
+        vocabBucket: bucket,
+        size: VOCAB_NODE_SIZE,
+      });
+      layer.edges.push({
+        id: `${summary.uuid}|${id}|vocab`,
+        source: summary.uuid,
+        target: id,
+        label: fieldLabel,
+        kind: "vocab",
+      });
+    }
+    layers.set(body, layer);
+  }
+  return layer;
+}
+
 /** Build vocab nodes and object→vocab edges for the given visible object ids only. */
 export function buildVocabGraphLayer(
   bundle: ExplorerBundle,
@@ -118,61 +164,16 @@ export function buildVocabGraphLayer(
   const summaryById = new Map(bundle.summaries.map((s) => [s.uuid, s]));
   const nodes = new Map<string, VocabGraphNode>();
   const edges: CorpusEdge[] = [];
-  const edgeByPair = new Map<string, number>();
-
-  function ensureVocabNode(bucket: string, term: string) {
-    const id = vocabNodeId(bucket, term);
-    if (nodes.has(id)) return id;
-
-    const vocabTerm = lookupVocabTerm(vocabIndex, bucket, term);
-    const label = vocabTerm
-      ? formatVocabDisplayName(vocabTerm.name)
-      : formatVocabDisplayName(term);
-
-    nodes.set(id, {
-      id,
-      label,
-      type: "vocab",
-      vocabBucket: bucket,
-      size: VOCAB_NODE_SIZE,
-    });
-    return id;
-  }
-
-  function addEdge(source: string, target: string, label: string) {
-    const pairKey = `${source}|${target}|vocab`;
-    const existingIndex = edgeByPair.get(pairKey);
-    if (existingIndex !== undefined) {
-      const existing = edges[existingIndex]!;
-      const labels = new Set(
-        existing.label.split(", ").filter((part) => part.length > 0),
-      );
-      labels.add(label);
-      existing.label = [...labels].join(", ");
-      return;
-    }
-
-    edgeByPair.set(pairKey, edges.length);
-    edges.push({
-      id: pairKey,
-      source,
-      target,
-      label,
-      kind: "vocab",
-    });
-  }
-
   for (const objectId of objectIds) {
     const summary = summaryById.get(objectId);
     const body = bundle.flatIndex[objectId];
     if (!summary || !body) continue;
-
-    for (const ref of collectObjectVocabReferences(summary, body, vocabIndex)) {
-      const vocabId = ensureVocabNode(ref.bucket, ref.term);
-      addEdge(objectId, vocabId, ref.fieldLabel);
+    const layer = objectLayer(summary, body, vocabIndex);
+    for (const node of layer.nodes) {
+      if (!nodes.has(node.id)) nodes.set(node.id, node);
     }
+    for (const edge of layer.edges) edges.push(edge);
   }
-
   return { nodes: [...nodes.values()], edges };
 }
 

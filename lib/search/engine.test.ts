@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSearchDocuments,
   collectFilterOptions,
   createSearchIndex,
   searchCatalog,
   searchTerms,
+  warmSearch,
 } from "@/lib/search/engine";
 import { DEFAULT_FILTERS, parseFilterTokens } from "@/lib/search/filters";
 import type { ExplorerBundle } from "@/lib/opentide/types";
@@ -187,6 +188,41 @@ describe("search engine", () => {
     expect(options.platforms).toEqual(["sentinel"]);
     expect(options.techniques).toContain("T1110.003");
     expect(options.types).toEqual(["objective", "rule", "threat"]);
+  });
+});
+
+describe("warmSearch", () => {
+  const read = vi.fn<() => string>(() => "needle");
+  const lazy = () => {
+    read.mockClear();
+    const body = Object.defineProperty({}, "text", {
+      get: read,
+      enumerable: true,
+    });
+    return createSearchIndex(
+      buildSearchDocuments({
+        ...bundle,
+        flatIndex: Object.fromEntries(
+          bundle.summaries.map(({ uuid }) => [uuid, body]),
+        ),
+      }),
+    );
+  };
+
+  it("reads each body once, before a search needs it", async () => {
+    const built = lazy();
+    expect(read).not.toHaveBeenCalled();
+    await warmSearch(built, new AbortController().signal, async () => {});
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(searchCatalog(built, parseFilterTokens("needle"))).toHaveLength(4);
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops when the explorer goes", async () => {
+    const abort = new AbortController();
+    abort.abort();
+    await warmSearch(lazy(), abort.signal, async () => {});
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

@@ -39,7 +39,10 @@ import {
   type TokenVocabulary,
 } from "@/lib/search/token-catalog";
 
-/** Everything the explorer derives once from the bundle and vocabulary. */
+/**
+ * Everything the explorer derives once from the bundle and vocabulary. `search`, `tokens` and
+ * `overview` are built when first read, so opening the explorer does not wait for all of them.
+ */
 export interface Catalog {
   bundle: ExplorerBundle;
   vocab: VocabIndex;
@@ -147,6 +150,12 @@ function buildOverview(
   };
 }
 
+/** What `make` returns, made at the first call. */
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+}
+
 export function buildCatalog(
   raw: RawExplorerBundle | ExplorerBundle,
   vocab: VocabIndex,
@@ -155,7 +164,6 @@ export function buildCatalog(
   const bundle = enrichBundle(normalizeExplorerBundle(raw));
   const graph = createGraphContext(bundle);
   const corpus = buildCorpusGraph(bundle, graph);
-  const summaries = new Map(bundle.summaries.map((s) => [s.uuid, s]));
 
   const byType = emptyByType<BundleObjectSummary[]>(() => []);
   for (const summary of bundle.summaries) byType[summary.type].push(summary);
@@ -163,12 +171,8 @@ export function buildCatalog(
     byType[type].sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  return {
-    bundle,
-    vocab,
-    graph,
-    corpus,
-    search: createSearchIndex(
+  const search = once(() =>
+    createSearchIndex(
       buildSearchDocuments(bundle, {
         techniquesOf: (summary) => resolveObjectTechniques(graph, summary),
         actorNames: (actor) => {
@@ -179,10 +183,30 @@ export function buildCatalog(
         },
       }),
     ),
-    tokens: enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
-    summaries,
+  );
+  const tokens = once(() =>
+    enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
+  );
+  const overview = once(() =>
+    buildOverview(bundle, graph, corpus, vocab, byType),
+  );
+
+  return {
+    bundle,
+    vocab,
+    graph,
+    corpus,
+    get search() {
+      return search();
+    },
+    get tokens() {
+      return tokens();
+    },
+    summaries: new Map(bundle.summaries.map((s) => [s.uuid, s])),
     byType,
-    overview: buildOverview(bundle, graph, corpus, vocab, byType),
+    get overview() {
+      return overview();
+    },
     visibility,
   };
 }

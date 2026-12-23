@@ -247,19 +247,39 @@ export function parseTerrainMarkdown(text: string): ParsedTerrain {
   return { narrative, scopes, inlinePaths };
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** One way a surface term may be written in prose. */
+interface SurfaceSpelling {
+  /** The term's key in the vocabulary. */
+  key: string;
+  text: string;
+  lower: string;
+  /** The text as a whole word; null for a `Scope::path`, which matches as it is written. */
+  word: RegExp | null;
 }
 
-const wordBoundaryPatternCache = new Map<string, RegExp>();
+const surfaceSpellings = new WeakMap<
+  Record<string, VocabTerm>,
+  SurfaceSpelling[]
+>();
 
-function wordBoundaryPattern(text: string): RegExp {
-  let pattern = wordBoundaryPatternCache.get(text);
-  if (!pattern) {
-    pattern = new RegExp(`\\b${escapeRegExp(text)}\\b`, "i");
-    wordBoundaryPatternCache.set(text, pattern);
-  }
-  return pattern;
+function spellingsOf(bucket: Record<string, VocabTerm>): SurfaceSpelling[] {
+  let spellings = surfaceSpellings.get(bucket);
+  if (spellings) return spellings;
+  spellings = Object.entries(bucket).flatMap(([key, term]) =>
+    [...new Set([key, term.name, ...(term.aliases ?? [])])].flatMap((raw) => {
+      const text = raw.trim();
+      if (text.length < 2) return [];
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return {
+        key,
+        text,
+        lower: text.toLowerCase(),
+        word: text.includes("::") ? null : new RegExp(`\\b${escaped}\\b`, "i"),
+      };
+    }),
+  );
+  surfaceSpellings.set(bucket, spellings);
+  return spellings;
 }
 
 /** Match surface vocabulary terms mentioned in free-form terrain prose. */
@@ -270,38 +290,23 @@ export function findSurfaceTermsInText(
   const bucket = index.surface;
   if (!bucket || !text.trim()) return [];
 
+  const lower = text.toLowerCase();
   const matches = new Map<string, number>();
-
-  for (const [key, term] of Object.entries(bucket)) {
-    const candidates = new Set<string>([
-      key,
-      term.name,
-      ...(term.aliases ?? []),
-    ]);
-    for (const candidate of candidates) {
-      const trimmed = candidate.trim();
-      if (trimmed.length < 2) continue;
-
-      if (trimmed.includes("::")) {
-        if (text.includes(trimmed)) {
-          matches.set(key, Math.max(matches.get(key) ?? 0, trimmed.length));
-        }
-        continue;
-      }
-
-      if (wordBoundaryPattern(trimmed).test(text)) {
-        matches.set(key, Math.max(matches.get(key) ?? 0, trimmed.length));
-      }
-    }
+  for (const spelling of spellingsOf(bucket)) {
+    // Few terms are in any one text, and looking for a substring costs far less than a RegExp.
+    if (!lower.includes(spelling.lower)) continue;
+    const { key, word } = spelling;
+    if (word ? !word.test(text) : !text.includes(spelling.text)) continue;
+    matches.set(key, Math.max(matches.get(key) ?? 0, spelling.text.length));
   }
 
-  const sortedKeys = [...matches.entries()].toSorted((a, b) => b[1] - a[1]);
-  const keys = sortedKeys.map(([key]) => key);
+  const keys = [...matches.entries()]
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([key]) => key);
   return keys.filter(
     (key) =>
       !keys.some(
-        (other) =>
-          other !== key && other.startsWith(`${key}::`) && text.includes(other),
+        (other) => other.startsWith(`${key}::`) && text.includes(other),
       ),
   );
 }
