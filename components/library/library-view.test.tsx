@@ -197,14 +197,22 @@ describe("filters", () => {
     ).toBe("true");
   });
 
+  it("are named as the library writes them, however they were typed", async () => {
+    openWindow(makeLibrary(), "/?q=stage:execution");
+    await list();
+    expect(
+      screen.getByRole("button", { name: "Kill chain Execution" }),
+    ).toBeTruthy();
+  });
+
   it("take several values from a menu, widen with each, and go at once", async () => {
     openWindow(makeLibrary());
     await list();
     fireEvent.click(screen.getByRole("button", { name: "Kill chain" }));
     const menu = await screen.findByRole("listbox", { name: "Kill chain" });
-    fireEvent.click(within(menu).getByRole("option", { name: "Delivery, 1" }));
+    fireEvent.click(within(menu).getByRole("option", { name: "Delivery 1" }));
     await waitFor(() => expect(names()).toHaveLength(1));
-    fireEvent.click(within(menu).getByRole("option", { name: "Execution, 2" }));
+    fireEvent.click(within(menu).getByRole("option", { name: "Execution 2" }));
     await waitFor(() => expect(names()).toHaveLength(3));
     expect(
       screen.getByRole("button", { name: "Kill chain Delivery +1" }),

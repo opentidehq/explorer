@@ -25,6 +25,10 @@ import type { LibraryView } from "@/lib/explorer/route";
 import { platformLabel } from "@/lib/opentide/platforms";
 import { clausesOf, toggleClause, withoutField } from "@/lib/search/filters";
 import { foldText } from "@/lib/search/text";
+import {
+  valuesForField,
+  type TokenVocabulary,
+} from "@/lib/search/token-catalog";
 
 /** Fewer values are read faster than they are searched. */
 const TYPEAHEAD_FROM = 10;
@@ -63,16 +67,23 @@ function filterLabel(field: FacetField, show: LibraryView["show"]): string {
   return field === "criticality" ? LEVEL_LABELS[show] : LABELS[field];
 }
 
-/** A clause's value as a reader knows it, short enough for a button. */
-function shortValue(field: FacetField, value: string): string {
-  if (field === "platform") return platformLabel(value);
-  if (field === "surface") return value.split("::").at(-1)!;
-  return value;
-}
-
 /** Whether two spellings are one value: a clause may be typed in any case. */
 function same(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
+}
+
+/** A clause's value as the library writes it, short enough for a button. */
+function shortValue(
+  field: FacetField,
+  typed: string,
+  vocab: TokenVocabulary,
+): string {
+  if (field === "platform") return platformLabel(typed);
+  const known = valuesForField(field, vocab).find(({ value }) =>
+    same(value, typed),
+  );
+  const value = known?.value ?? typed;
+  return field === "surface" ? value.split("::").at(-1)! : value;
 }
 
 /**
@@ -185,11 +196,6 @@ function ValueList({
               id={id(i)}
               role="option"
               aria-selected={clause !== undefined}
-              aria-label={
-                clause?.op === "!="
-                  ? `not ${value.label}, ${value.count}`
-                  : `${value.label}, ${value.count}`
-              }
               tabIndex={-1}
               title={value.title}
               className="menu-item lib-value"
@@ -214,6 +220,9 @@ function ValueList({
               <span className="cut">
                 {word && field === "surface" ? value.title : value.label}
               </span>
+              {clause?.op === "!=" ? (
+                <span className="vh">, left out</span>
+              ) : null}{" "}
               <span className="n">{value.count}</span>
             </div>
           );
@@ -256,6 +265,7 @@ export function FilterMenu({
   view: LibraryView;
   field: FacetField;
 }) {
+  const { tokens } = useCatalog();
   const { navigate } = useExplorerActions();
   const { query, show } = view;
   const clauses = clausesOf(query, field);
@@ -263,7 +273,7 @@ export function FilterMenu({
   const [first] = clauses;
   const on = first !== undefined;
   const says = on
-    ? `${first.op === "!=" ? "not " : ""}${shortValue(field, first.value)}${
+    ? `${first.op === "!=" ? "not " : ""}${shortValue(field, first.value, tokens)}${
         clauses.length > 1 ? ` +${clauses.length - 1}` : ""
       }`
     : null;
@@ -272,11 +282,9 @@ export function FilterMenu({
       <Popover
         button={
           <>
-            {label}
-            {says ? <b className="cut">{says}</b> : <DownIcon />}
+            {label} {says ? <b className="cut">{says}</b> : <DownIcon />}
           </>
         }
-        buttonLabel={says ? `${label} ${says}` : undefined}
         label={`Filter by ${label.toLowerCase()}`}
         className="lib-menu"
       >

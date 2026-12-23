@@ -43,9 +43,14 @@
 .lib-filter[data-on] .btn:hover {
   background: var(--line);
 }
+/* Words that go where there is no room for them, and stay for a screen reader. */
 @container view (max-width: 1060px) {
   .lib-detection .lib-says {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 @container view (max-width: 860px) {
@@ -58,7 +63,11 @@
 }
 @container view (max-width: 620px) {
   .lib .toolbar-row:first-child .lib-says {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .lib .tabs {
     margin-left: -6px;

@@ -98,7 +98,6 @@ export function DisplayMenu({ view }: { view: LibraryView }) {
           <span className="lib-says">Display</span>
         </>
       }
-      buttonLabel="Display"
       label="Display"
       className="lib-display"
     >

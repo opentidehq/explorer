@@ -72,7 +72,6 @@ function DetectionFilter({ view }: { view: LibraryView }) {
             type="button"
             className="btn ghost"
             aria-pressed={pressed}
-            aria-label={`${DETECTION_HEADINGS[state]} ${count.toLocaleString("en")}`}
             title={HINTS[state]}
             onClick={() =>
               navigate({
@@ -84,7 +83,7 @@ function DetectionFilter({ view }: { view: LibraryView }) {
             }
           >
             <DetectionMark state={state} decorative />
-            <span className="lib-says">{DETECTION_HEADINGS[state]}</span>
+            <span className="lib-says">{DETECTION_HEADINGS[state]}</span>{" "}
             <span className="n">{count.toLocaleString("en")}</span>
           </button>
         );
@@ -128,7 +127,6 @@ export function LibraryToolbar({
               key={layout}
               type="button"
               aria-pressed={layout === view.layout}
-              aria-label={label}
               title={`${label} (M switches)`}
               onClick={() => navigate({ view: { ...view, layout } })}
             >
