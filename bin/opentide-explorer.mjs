@@ -10,7 +10,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "../scripts/lib/is-main.mjs";
-import { build, parseArgs } from "./build.mjs";
+import { UsageError } from "./args.mjs";
+import { build, parseBuildArgs } from "./build.mjs";
 import { parseServeArgs, serve } from "./serve.mjs";
 
 const PACKAGE_JSON = path.join(
@@ -22,8 +23,9 @@ const PACKAGE_JSON = path.join(
 const USAGE = `Usage: opentide-explorer <command> [options]
 
 Commands:
-  build    Build the static explorer for a corpus's exports
-  serve    Build it, then serve it on localhost (or serve a build with --dir)
+  build      Build the static explorer for a corpus's exports
+  serve      Build it, then serve it on localhost (or serve a build with --dir)
+  --version  Print the version
 
 Run opentide-explorer <command> --help for its options.
 `;
@@ -36,35 +38,30 @@ export async function run(argv) {
     return;
   }
   if (command === "build") {
-    await build(parseArgs(rest));
+    const options = parseBuildArgs(rest);
+    if (options) await build(options);
     return;
   }
   if (command === "serve") {
-    const args = parseServeArgs(rest);
-    let dir = args.dir;
-    if (!dir) {
-      if (!args.exportsDir) {
-        throw new Error(
-          "serve needs --exports-dir to build, or --dir to serve a build",
-        );
-      }
-      // Served from the root, so never under a base path.
-      dir = await build({ ...args, basePath: "" });
-    }
-    await serve(dir, args);
+    const options = parseServeArgs(rest);
+    if (!options) return;
+    const dir = options.build ? await build(options.build) : options.dir;
+    if (dir) await serve(dir, options);
     return;
   }
-  if (command === "--help" || command === "-h" || command === undefined) {
+  if (command === "--help" || command === "-h" || command === "help") {
     console.log(USAGE);
     return;
   }
-  console.error(`Unknown command: ${command}\n\n${USAGE}`);
-  process.exitCode = 1;
+  throw new UsageError(
+    `${command === undefined ? "No command given" : `Unknown command: ${command}`}\n\n${USAGE}`,
+  );
 }
 
 if (isMain(import.meta.url)) {
-  run(process.argv.slice(2)).catch((err) => {
-    console.error(err instanceof Error ? err.message : err);
-    process.exit(1);
+  run(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    // 2 for a command typed wrong, 128 + the signal when stopped, 1 for the rest.
+    process.exitCode = error?.exitCode ?? 1;
   });
 }

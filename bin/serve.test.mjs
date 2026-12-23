@@ -1,10 +1,13 @@
 import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,
+  builtBasePath,
   createStaticServer,
   parseServeArgs,
   resolveRequest,
@@ -31,9 +34,12 @@ function exportDir() {
   return dir;
 }
 
-/** @param {string} dir */
-async function listen(dir) {
-  const server = createStaticServer(dir);
+/**
+ * @param {string} dir
+ * @param {Parameters<typeof createStaticServer>[1]} [options]
+ */
+async function listen(dir, options) {
+  const server = createStaticServer(dir, options);
   servers.push(server);
   await new Promise((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve(null)),
@@ -51,43 +57,51 @@ afterEach(() => {
 });
 
 describe("parseServeArgs", () => {
-  it("defaults to a loopback port and no build to serve", () => {
-    const args = parseServeArgs([]);
-    expect(args.port).toBe(DEFAULT_PORT);
-    expect(args.host).toBe(DEFAULT_HOST);
-    expect(args.dir).toBeNull();
-    expect(args.exportsDir).toBeNull();
-  });
-
-  it("reads the build options beside its own", () => {
-    const args = parseServeArgs([
-      "--exports-dir",
-      "exports",
-      "--port",
-      "0",
-      "--host",
-      "0.0.0.0",
-      "--dir",
-      "site",
-    ]);
-    expect(args).toMatchObject({
-      exportsDir: "exports",
-      port: 0,
-      host: "0.0.0.0",
-      dir: "site",
-    });
-  });
-
-  it("keeps the default for a flag without a value", () => {
-    expect(parseServeArgs(["--port", "--dir", "site"])).toMatchObject({
+  it("builds the exports, then serves them on a loopback port", () => {
+    expect(parseServeArgs(["--exports-dir", "e", "--base-path=x"])).toEqual({
       port: DEFAULT_PORT,
-      dir: "site",
+      host: DEFAULT_HOST,
+      dir: null,
+      build: {
+        exportsDir: "e",
+        output: path.join("out", "explorer"),
+        basePath: "/x",
+      },
     });
+  });
+
+  it("serves an existing build where it is told to", () => {
+    expect(
+      parseServeArgs(["--dir=site", "--port", "0", "--host", "0.0.0.0"]),
+    ).toEqual({ port: 0, host: "0.0.0.0", dir: "site", build: null });
+  });
+
+  it("needs one of them, not both", () => {
+    expect(() => parseServeArgs([])).toThrow("--exports-dir");
+    expect(() => parseServeArgs(["--dir=a", "--exports-dir=b"])).toThrow(
+      "drop --exports-dir",
+    );
   });
 
   it("refuses a port that is not one", () => {
-    expect(() => parseServeArgs(["--port", "http"])).toThrow(/--port/);
-    expect(() => parseServeArgs(["--port", "70000"])).toThrow(/--port/);
+    for (const port of ["http", "70000", "1e3", "-1", "0x50"]) {
+      expect(() => parseServeArgs(["--dir=a", `--port=${port}`])).toThrow(
+        /--port must be/,
+      );
+    }
+  });
+});
+
+describe("builtBasePath", () => {
+  it.each([
+    ['<script src="/_next/static/a.js">', ""],
+    ['<link href="/library/_next/static/a.css">', "/library"],
+    ['<a href="/x">x</a><script src="/a/b/_next/a.js">', "/a/b"],
+    ["<p>home</p>", ""],
+  ])("%s", (html, basePath) => {
+    const dir = exportDir();
+    fs.writeFileSync(path.join(dir, "index.html"), html);
+    expect(builtBasePath(dir)).toBe(basePath);
   });
 });
 
@@ -189,5 +203,73 @@ describe("createStaticServer", () => {
     const base = await listen(exportDir());
     const res = await fetch(`${base}/`, { method: "POST" });
     expect(res.status).toBe(405);
+  });
+
+  it("survives a request target that is not a URL", async () => {
+    const base = await listen(exportDir());
+    const { port } = new URL(base);
+    // fetch normalises the target; write it raw.
+    const reply = await new Promise((resolve, reject) => {
+      const socket = net.connect(Number(port), "127.0.0.1", () =>
+        socket.write("GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"),
+      );
+      let text = "";
+      socket.on("data", (chunk) => (text += chunk));
+      socket.on("end", () => resolve(text));
+      socket.on("error", reject);
+    });
+    expect(reply).toMatch(/^HTTP\/1\.1 \d{3}/);
+    expect((await fetch(`${base}/`)).status).toBe(200);
+  });
+
+  it("serves a build made for a base path under that path", async () => {
+    const base = await listen(exportDir(), { basePath: "/library" });
+    const page = await fetch(`${base}/library/threats/abc/`);
+    expect(await page.text()).toBe("<p>abc</p>");
+    expect((await fetch(`${base}/threats/abc/`)).status).toBe(404);
+    expect((await fetch(`${base}/libraryx/`)).status).toBe(404);
+    for (const [from, to] of [
+      ["/", "/library/"],
+      ["/library?q=a", "/library/?q=a"],
+      ["/library/threats/abc", "/library/threats/abc/"],
+    ]) {
+      const res = await fetch(base + from, { redirect: "manual" });
+      expect(res.headers.get("location")).toBe(to);
+    }
+  });
+
+  it("lets the browser keep what cannot change, and revalidates the rest", async () => {
+    const dir = exportDir();
+    fs.mkdirSync(path.join(dir, "_next", "static"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "_next", "static", "a1.js"), "1");
+    const base = await listen(dir);
+    const asset = await fetch(`${base}/_next/static/a1.js`);
+    expect(asset.headers.get("cache-control")).toContain("immutable");
+
+    const page = await fetch(`${base}/`);
+    expect(page.headers.get("cache-control")).toBe("no-cache");
+    const headers = { "If-None-Match": page.headers.get("etag") ?? "" };
+    expect((await fetch(`${base}/`, { headers })).status).toBe(304);
+    fs.writeFileSync(path.join(dir, "index.html"), "<p>rebuilt</p>");
+    expect((await fetch(`${base}/`, { headers })).status).toBe(200);
+  });
+
+  it("answers only local names on a loopback address", async () => {
+    const base = await listen(exportDir(), { loopbackOnly: true });
+    /** @param {string} host */
+    const status = (host) =>
+      new Promise((resolve, reject) => {
+        http
+          .get(
+            `${base}/data/explorer.bundle.json`,
+            { headers: { host } },
+            (r) => resolve(r.resume().statusCode),
+          )
+          .on("error", reject);
+      });
+    expect(await status("localhost:4173")).toBe(200);
+    expect(await status("127.0.0.1")).toBe(200);
+    expect(await status("[::1]:4173")).toBe(200);
+    expect(await status("rebound.example:4173")).toBe(403);
   });
 });

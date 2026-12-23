@@ -1,8 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { brotliCompressSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appRootFor, copyExports, parseArgs, writeOutput } from "./build.mjs";
+import { expandVocab, slimVocabIndex } from "../scripts/lib/slim-vocab.mjs";
+import {
+  parseBuildArgs,
+  removeStage,
+  runNode,
+  stageApp,
+  writeData,
+  writeOutput,
+} from "./build.mjs";
 
 const technique = {
   name: "Valid Accounts",
@@ -40,225 +49,249 @@ afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe("parseArgs", () => {
+/**
+ * @param {string} dir
+ * @param {string} file
+ */
+const readJson = (dir, file) =>
+  JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+
+describe("parseBuildArgs", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  const defaults = () => ({
-    exportsDir: null,
-    schemasDir: null,
-    output: path.join(process.cwd(), "out", "explorer"),
-    basePath: "",
-  });
-
-  it("defaults every option", () => {
-    expect(parseArgs([])).toEqual(defaults());
-  });
-
-  it("reads each flag's value", () => {
+  it("reads the options, with defaults", () => {
+    expect(parseBuildArgs(["--exports-dir", "exports"])).toEqual({
+      exportsDir: "exports",
+      output: path.join("out", "explorer"),
+      basePath: "",
+    });
     expect(
-      parseArgs([
-        "--exports-dir",
-        "exports",
-        "--schemas-dir",
-        "schemas",
-        "--output",
-        "site",
-        "--base-path",
-        "/library",
-      ]),
-    ).toEqual({
-      exportsDir: "exports",
-      schemasDir: "schemas",
-      output: "site",
-      basePath: "/library",
-    });
+      parseBuildArgs(["--exports-dir=e", "--output=site", "--base-path=lib"]),
+    ).toEqual({ exportsDir: "e", output: "site", basePath: "/lib" });
   });
 
-  it("takes each flag on its own, the last one winning", () => {
-    expect(parseArgs(["--output", "a", "--output", "b"]).output).toBe("b");
-    expect(parseArgs(["--base-path", "/x"])).toEqual({
-      ...defaults(),
-      basePath: "/x",
-    });
-    expect(parseArgs(["--schemas-dir", "s"])).toEqual({
-      ...defaults(),
-      schemasDir: "s",
-    });
+  it("requires the exports", () => {
+    expect(() => parseBuildArgs([])).toThrow("--exports-dir is required");
   });
 
-  it("keeps the default for a flag without a value", () => {
-    expect(parseArgs(["--exports-dir"])).toEqual(defaults());
-    expect(parseArgs(["--output", ""]).output).toBe(defaults().output);
-    // The next flag is not the value: both apply.
-    expect(parseArgs(["--exports-dir", "--output", "site"])).toEqual({
-      ...defaults(),
-      output: "site",
-    });
+  it("prints its options for --help, and builds nothing", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(parseBuildArgs(["--output", "site", "--help"])).toBeNull();
+    for (const option of ["--exports-dir", "--output", "--base-path"]) {
+      expect(log.mock.calls[0]?.[0]).toContain(option);
+    }
   });
-
-  it("skips unknown flags without eating the next one", () => {
-    expect(parseArgs(["--verbose", "--exports-dir", "exports"])).toEqual({
-      ...defaults(),
-      exportsDir: "exports",
-    });
-    expect(parseArgs(["stray", "--output", "site"]).output).toBe("site");
-  });
-
-  for (const flag of ["--help", "-h"]) {
-    it(`prints usage and exits for ${flag}`, () => {
-      const log = vi.spyOn(console, "log").mockImplementation(() => {});
-      const exit = vi.spyOn(process, "exit").mockImplementation((code) => {
-        throw new Error(`exit ${code}`);
-      });
-
-      expect(() => parseArgs(["--output", "site", flag])).toThrow("exit 0");
-      // Not taken as an unknown flag's value.
-      expect(() => parseArgs(["--verbose", flag])).toThrow("exit 0");
-      expect(exit).toHaveBeenCalledWith(0);
-      expect(log.mock.calls[0]?.[0]).toMatch(/^Usage: opentide-explorer build/);
-      for (const option of [
-        "--exports-dir",
-        "--schemas-dir",
-        "--output",
-        "--base-path",
-      ]) {
-        expect(log.mock.calls[0]?.[0]).toContain(option);
-      }
-    });
-  }
 });
 
-describe("copyExports", () => {
-  it("replaces a vocabulary left by an earlier build with this corpus's", () => {
+describe("writeData", () => {
+  const noPack = path.join(os.tmpdir(), "no-such-pack");
+
+  /** A pack with `fullIndex`: writeVocabPack refuses one this small. */
+  function packFile() {
+    const file = path.join(tempDir(), "vocab.json.br");
+    fs.writeFileSync(
+      file,
+      brotliCompressSync(JSON.stringify(slimVocabIndex(fullIndex, null))),
+    );
+    return file;
+  }
+
+  it("names techniques and actors from the pack when the exports have no vocabulary", () => {
     const exports = tempDir();
-    const target = tempDir();
+    const data = path.join(tempDir(), "data");
+    write(exports, "explorer.bundle.json", bundle);
+
+    writeData(exports, data, packFile());
+
+    const vocab = expandVocab(readJson(data, "explorer.vocab.json"));
+    expect(vocab["att&ck"]?.T1078?.name).toBe("Valid Accounts");
+    expect(vocab.actors?.APT29?.name).toBe("APT29");
+  });
+
+  it("fails without a vocabulary rather than building a site of bare ids", () => {
+    const exports = tempDir();
+    write(exports, "explorer.bundle.json", bundle);
+    expect(() => writeData(exports, tempDir(), noPack)).toThrow(
+      "No vocabulary",
+    );
+  });
+
+  it("prefers the exports' own vocabulary, and never ships the full index", () => {
+    const exports = tempDir();
+    const data = path.join(tempDir(), "data");
     write(exports, "explorer.bundle.json", bundle);
     write(exports, "vocab.index.json", fullIndex);
-    const data = path.join(target, "public", "data");
-    fs.mkdirSync(data, { recursive: true });
-    write(data, "explorer.vocab.json", { stale: true });
-    write(data, "explorer.search.json", { documents: [] });
-
-    copyExports(exports, target);
-
-    const files = fs.readdirSync(data).toSorted();
-    expect(files).toEqual(["explorer.bundle.json", "explorer.vocab.json"]);
-    const slim = JSON.parse(
+    writeData(exports, data, noPack);
+    expect(fs.readdirSync(data).toSorted()).toEqual([
+      "explorer.bundle.json",
+      "explorer.vocab.json",
+    ]);
+    expect(
       fs.readFileSync(path.join(data, "explorer.vocab.json"), "utf8"),
-    );
-    expect(slim.stale).toBeUndefined();
-    expect(JSON.stringify(slim)).toContain("Valid Accounts");
+    ).toContain("Valid Accounts");
+
+    const slim = { version: 1, vocabs: {} };
+    write(exports, "explorer.vocab.json", slim);
+    writeData(exports, data, noPack);
+    expect(readJson(data, "explorer.vocab.json")).toEqual(slim);
   });
 
-  it("copies a slim vocabulary the exports already have", () => {
+  it("writes the slim layout of the CLI's bundle", () => {
     const exports = tempDir();
-    const target = tempDir();
-    write(exports, "explorer.bundle.json", bundle);
-    write(exports, "explorer.vocab.json", { version: 1, from: "exports" });
-
-    copyExports(exports, target);
-
-    const data = path.join(target, "public", "data");
-    expect(
-      JSON.parse(
-        fs.readFileSync(path.join(data, "explorer.vocab.json"), "utf8"),
-      ),
-    ).toEqual({ version: 1, from: "exports" });
-    expect(fs.existsSync(path.join(data, "vocab.index.json"))).toBe(false);
-  });
-
-  it("copies the visibility export when the corpus wrote one, and removes a stale copy", () => {
-    const exports = tempDir();
-    const target = tempDir();
-    write(exports, "explorer.bundle.json", bundle);
-    write(exports, "explorer.visibility.json", {
-      version: "1.0",
-      tlp: "amber",
+    const data = path.join(tempDir(), "data");
+    write(exports, "explorer.bundle.json", {
+      ...bundle,
+      models: { threat: bundle.flatIndex },
+      signals: {},
     });
-    copyExports(exports, target);
-    const data = path.join(target, "public", "data");
-    expect(
-      JSON.parse(
-        fs.readFileSync(path.join(data, "explorer.visibility.json"), "utf8"),
-      ),
-    ).toEqual({ version: "1.0", tlp: "amber" });
-
-    // The corpus stopped exporting it (it is opt-in): the site stops publishing it.
-    fs.rmSync(path.join(exports, "explorer.visibility.json"));
-    copyExports(exports, target);
-    expect(fs.existsSync(path.join(data, "explorer.visibility.json"))).toBe(
-      false,
-    );
+    writeData(exports, data, packFile());
+    const written = readJson(data, "explorer.bundle.json");
+    expect(written).not.toHaveProperty("models");
+    expect(written.flatIndex).toEqual(bundle.flatIndex);
   });
 
-  it("requires the bundle", () => {
-    expect(() => copyExports(tempDir(), tempDir())).toThrow(
-      "Missing required export",
+  it("holds exactly this corpus's files", () => {
+    const exports = tempDir();
+    const data = tempDir();
+    write(exports, "explorer.bundle.json", bundle);
+    write(exports, "explorer.search.json", { documents: [] });
+    write(exports, "explorer.visibility.json", { tlp: "amber" });
+    write(data, "explorer.coverage.json", {});
+    writeData(exports, data, packFile());
+    expect(fs.readdirSync(data).toSorted()).toEqual([
+      "explorer.bundle.json",
+      "explorer.visibility.json",
+      "explorer.vocab.json",
+    ]);
+
+    // The corpus stopped exporting visibility (it is opt-in): the site stops publishing it.
+    fs.rmSync(path.join(exports, "explorer.visibility.json"));
+    writeData(exports, data, packFile());
+    expect(fs.readdirSync(data)).not.toContain("explorer.visibility.json");
+  });
+
+  it("names the file that is missing or broken", () => {
+    const exports = tempDir();
+    expect(() => writeData(exports, tempDir(), noPack)).toThrow(
+      "opentide generate explorer",
+    );
+    fs.writeFileSync(path.join(exports, "explorer.bundle.json"), "{ not json");
+    expect(() => writeData(exports, tempDir(), noPack)).toThrow(
+      /Cannot read .*explorer\.bundle\.json/,
+    );
+    write(exports, "explorer.bundle.json", { hello: "world" });
+    expect(() => writeData(exports, tempDir(), noPack)).toThrow(
+      "is not an explorer bundle",
     );
   });
 });
 
 describe("writeOutput", () => {
-  /** A package root with a static export in `out/`. */
-  function packageWithExport() {
-    const root = tempDir();
-    const out = path.join(root, "out");
-    fs.mkdirSync(path.join(out, "threats"), { recursive: true });
-    fs.writeFileSync(path.join(out, "index.html"), "<html>");
-    fs.writeFileSync(path.join(out, "threats", "index.html"), "<html>");
-    return { root, out };
+  /** A static export, as `next build` leaves it. */
+  function nextExport() {
+    const out = path.join(tempDir(), "out");
+    for (const dir of ["", "threats"]) {
+      fs.mkdirSync(path.join(out, dir), { recursive: true });
+      for (const file of [
+        "index.html",
+        "index.txt",
+        "__next._tree.txt",
+        "__next.$d$type.__PAGE__.txt",
+      ]) {
+        fs.writeFileSync(path.join(out, dir, file), file);
+      }
+    }
+    fs.mkdirSync(path.join(out, "_next"));
+    fs.writeFileSync(path.join(out, "_next", "app.js"), "");
+    fs.mkdirSync(path.join(out, "lsp"));
+    fs.writeFileSync(path.join(out, "lsp", "LICENSES.txt"), "kept");
+    return out;
   }
 
-  it("replaces the output with the export", () => {
-    const { root, out } = packageWithExport();
+  it("replaces an earlier build, without the route payloads nothing loads", () => {
     const output = path.join(tempDir(), "site");
-    fs.mkdirSync(output);
+    fs.mkdirSync(path.join(output, "_next"), { recursive: true });
     fs.writeFileSync(path.join(output, "old.html"), "stale");
 
-    writeOutput(out, output, root);
+    writeOutput(nextExport(), output, []);
 
-    expect(fs.readdirSync(output).toSorted()).toEqual([
-      "index.html",
-      "threats",
-    ]);
+    expect(
+      fs.readdirSync(output, { recursive: true }).map(String).toSorted(),
+    ).toEqual(
+      [
+        ".nojekyll",
+        "_next",
+        path.join("_next", "app.js"),
+        "index.html",
+        "lsp",
+        path.join("lsp", "LICENSES.txt"),
+        "threats",
+        path.join("threats", "index.html"),
+      ].toSorted(),
+    );
   });
 
-  it("writes an output inside the export without copying it into itself", () => {
-    const { root, out } = packageWithExport();
-    const output = path.join(out, "explorer");
+  it("refuses a folder of someone's own files, a repository or a file", () => {
+    const own = tempDir();
+    fs.writeFileSync(path.join(own, "notes.md"), "mine");
+    expect(() => writeOutput(nextExport(), own, [])).toThrow(
+      "not an explorer build",
+    );
+    expect(fs.readFileSync(path.join(own, "notes.md"), "utf8")).toBe("mine");
 
-    writeOutput(out, output, root);
-
-    expect(fs.readdirSync(output).toSorted()).toEqual([
-      "index.html",
-      "threats",
-    ]);
-    expect(fs.existsSync(path.join(output, "explorer"))).toBe(false);
-  });
-
-  it("refuses an output that holds the package or the export", () => {
-    const { root, out } = packageWithExport();
-    for (const output of [root, path.dirname(root), out]) {
-      expect(() => writeOutput(out, output, root)).toThrow("Refusing");
-    }
-    expect(fs.existsSync(path.join(out, "index.html"))).toBe(true);
-  });
-
-  it("refuses an output that holds any folder it must keep, such as the exports", () => {
-    const { root, out } = packageWithExport();
-    const corpus = tempDir();
-    const exportsDir = path.join(corpus, ".opentide", "exports");
-    fs.mkdirSync(exportsDir, { recursive: true });
+    const pages = tempDir();
+    fs.mkdirSync(path.join(pages, ".git"));
+    fs.mkdirSync(path.join(pages, "_next"));
+    expect(() => writeOutput(nextExport(), pages, [])).toThrow(
+      "git repository",
+    );
     expect(() =>
-      writeOutput(out, path.join(corpus, ".opentide"), [root, exportsDir]),
-    ).toThrow("Refusing");
+      writeOutput(nextExport(), path.join(own, "notes.md"), []),
+    ).toThrow("it is a file");
+  });
+
+  it("refuses a folder that holds the exports, also through a symlink", () => {
+    const corpus = tempDir();
+    const exportsDir = path.join(corpus, "_next", "exports");
+    fs.mkdirSync(exportsDir, { recursive: true });
+    const link = path.join(tempDir(), "link");
+    fs.symlinkSync(corpus, link, "junction");
+    for (const output of [corpus, link, exportsDir]) {
+      expect(() => writeOutput(nextExport(), output, [exportsDir])).toThrow(
+        "it holds",
+      );
+    }
     expect(fs.existsSync(exportsDir)).toBe(true);
+    // Beside them is fine.
+    writeOutput(nextExport(), path.join(corpus, "_next-site"), [exportsDir]);
   });
 });
 
-describe("appRootFor", () => {
+describe("runNode", () => {
+  const options = { cwd: os.tmpdir(), env: process.env };
+
+  it("fails with 1 when the script does", async () => {
+    await runNode(["-e", ""], options);
+    await expect(
+      runNode(["-e", "process.exit(3)"], options),
+    ).rejects.toMatchObject({ exitCode: 1 });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "stops the script on a signal, and fails with the shell's code for it",
+    async () => {
+      const before = process.listenerCount("SIGTERM");
+      const running = runNode(["-e", "setInterval(() => {}, 1000)"], options);
+      process.emit("SIGTERM");
+      await expect(running).rejects.toMatchObject({ exitCode: 143 });
+      expect(process.listenerCount("SIGTERM")).toBe(before);
+    },
+  );
+});
+
+describe("stageApp", () => {
   const appFiles = ["app", "components", "lib", "public"];
   const configFiles = ["next.config.ts", "postcss.config.mjs", "tsconfig.json"];
 
@@ -274,9 +307,36 @@ describe("appRootFor", () => {
     return root;
   }
 
-  it("builds a git checkout in place", () => {
-    const root = fakePackage(tempDir());
-    expect(appRootFor(root)).toBe(root);
+  it("copies a git checkout too, without the corpus in its public/data", () => {
+    const checkout = fakePackage(tempDir());
+    fs.mkdirSync(path.join(checkout, "public", "data"));
+    write(path.join(checkout, "public", "data"), "explorer.bundle.json", {});
+    fs.mkdirSync(path.join(checkout, "node_modules", "next"), {
+      recursive: true,
+    });
+    const { app, root } = stageApp(checkout);
+    expect(root).toBe(checkout);
+    expect(path.dirname(app)).toBe(path.join(checkout, ".opentide-explorer"));
+    expect(fs.existsSync(path.join(app, "public", "file.txt"))).toBe(true);
+    expect(fs.existsSync(path.join(app, "public", "data"))).toBe(false);
+    expect(fs.existsSync(path.join(app, "node_modules", "next"))).toBe(true);
+  });
+
+  it("gives each build its own folder, and leaves nothing behind", () => {
+    const checkout = fakePackage(tempDir());
+    const [first, second] = [stageApp(checkout), stageApp(checkout)];
+    expect(first.app).not.toBe(second.app);
+    removeStage(first.app);
+    expect(fs.existsSync(second.app)).toBe(true);
+    removeStage(second.app);
+    expect(fs.existsSync(path.join(checkout, ".opentide-explorer"))).toBe(
+      false,
+    );
+  });
+
+  it("is a repository root to Tailwind, which would else scan node_modules", () => {
+    const { app } = stageApp(fakePackage(tempDir()));
+    expect(fs.existsSync(path.join(app, ".git"))).toBe(true);
   });
 
   it("copies an installed package's app beside its node_modules", () => {
@@ -284,8 +344,9 @@ describe("appRootFor", () => {
     const pkg = fakePackage(
       path.join(install, "node_modules", "@opentide", "explorer"),
     );
-    const work = appRootFor(pkg);
-    expect(work).toBe(path.join(install, ".opentide-explorer"));
+    const { app: work, root } = stageApp(pkg);
+    expect(root).toBe(install);
+    expect(path.dirname(work)).toBe(path.join(install, ".opentide-explorer"));
     for (const dir of appFiles) {
       expect(fs.readFileSync(path.join(work, dir, "file.txt"), "utf8")).toBe(
         dir,
@@ -308,8 +369,9 @@ describe("appRootFor", () => {
     const pkg = fakePackage(path.join(store, "@opentide", "explorer"));
     fs.mkdirSync(path.join(store, "next"));
     fs.mkdirSync(path.join(store, "@types", "react"), { recursive: true });
-    const work = appRootFor(pkg);
-    expect(work).toBe(path.join(install, ".opentide-explorer"));
+    const { app: work, root } = stageApp(pkg);
+    expect(root).toBe(install);
+    expect(path.dirname(work)).toBe(path.join(install, ".opentide-explorer"));
     expect(fs.realpathSync(path.join(work, "node_modules", "next"))).toBe(
       fs.realpathSync(path.join(store, "next")),
     );
@@ -325,27 +387,9 @@ describe("appRootFor", () => {
     );
     fs.mkdirSync(path.join(install, "node_modules", "next"));
     fs.mkdirSync(path.join(pkg, "node_modules", "next"), { recursive: true });
-    const work = appRootFor(pkg);
+    const { app: work } = stageApp(pkg);
     expect(fs.realpathSync(path.join(work, "node_modules", "next"))).toBe(
       fs.realpathSync(path.join(pkg, "node_modules", "next")),
     );
-  });
-
-  it("starts each build from a fresh copy", () => {
-    const install = tempDir();
-    const pkg = fakePackage(
-      path.join(install, "node_modules", "@opentide", "explorer"),
-    );
-    const stale = path.join(
-      install,
-      ".opentide-explorer",
-      "public",
-      "data",
-      "old.json",
-    );
-    fs.mkdirSync(path.dirname(stale), { recursive: true });
-    fs.writeFileSync(stale, "{}");
-    appRootFor(pkg);
-    expect(fs.existsSync(stale)).toBe(false);
   });
 });
