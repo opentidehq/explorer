@@ -12,6 +12,7 @@ import {
   type PointerEvent,
 } from "react";
 import { DetectionMark, DETECTION_LABELS } from "@/components/detection-mark";
+import { leftWithPane } from "@/components/library/focus";
 import {
   RouteLink,
   useCatalog,
@@ -300,6 +301,15 @@ export function ObjectMap({
   useEffect(() => {
     if (layout) setSequence(layout.marks.map(({ id }) => id));
   }, [layout, setSequence]);
+
+  const wasSelected = useRef(selected);
+  useEffect(() => {
+    const closed = wasSelected.current !== null && selected === null;
+    wasSelected.current = selected;
+    if (closed && leftWithPane()) {
+      scroller.current?.focus({ preventScroll: true });
+    }
+  }, [selected]);
 
   const place = useEffectEvent((id: string) =>
     layout?.marks.find((mark) => mark.id === id),

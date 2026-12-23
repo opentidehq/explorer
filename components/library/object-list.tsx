@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { DetectionMark } from "@/components/detection-mark";
+import { focusPane, leftWithPane } from "@/components/library/focus";
 import { columnsFor, type Column } from "@/components/library/columns";
 import {
   RouteLink,
@@ -48,10 +49,6 @@ function scrollsOf(catalog: Catalog): Map<string, number> {
   let places = scrolls.get(catalog);
   if (!places) scrolls.set(catalog, (places = new Map()));
   return places;
-}
-
-function focusPane() {
-  document.getElementById("pane")?.focus();
 }
 
 const Row = memo(function Row({
@@ -268,17 +265,19 @@ export function ObjectList({
             >
               {group.label ? (
                 <div className="group" role="row">
-                  <h2 role="cell">
-                    <button
-                      type="button"
-                      aria-expanded={!collapsed.has(group.key)}
-                      onClick={() => onCollapse(group.key)}
-                    >
-                      {collapsed.has(group.key) ? <NextIcon /> : <DownIcon />}
-                      <span className="cut">{group.label}</span>
-                      <span className="n">{group.rows.length}</span>
-                    </button>
-                  </h2>
+                  <div role="cell">
+                    <h2>
+                      <button
+                        type="button"
+                        aria-expanded={!collapsed.has(group.key)}
+                        onClick={() => onCollapse(group.key)}
+                      >
+                        {collapsed.has(group.key) ? <NextIcon /> : <DownIcon />}
+                        <span className="cut">{group.label}</span>
+                        <span className="n">{group.rows.length}</span>
+                      </button>
+                    </h2>
+                  </div>
                 </div>
               ) : null}
               {group.rows.slice(from, to).map((row, i) => {
@@ -349,11 +348,7 @@ function useFocusOnOpen(
     const id = openId ?? cursor;
     const top = id === null ? undefined : topOf(id);
     if (id === null || top === undefined) return;
-    const { activeElement } = document;
-    if (
-      box.contains(activeElement) ||
-      (closed && activeElement === document.body)
-    ) {
+    if (box.contains(document.activeElement) || (closed && leftWithPane())) {
       wanted.current = id;
     }
     if (openId === null) return;

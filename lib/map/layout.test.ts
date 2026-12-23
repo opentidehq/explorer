@@ -74,8 +74,8 @@ describe("mapLayout", () => {
 
   it("keeps the headings of narrow columns apart", () => {
     const { headings } = mapLayout(groups(...Array(16).fill(12)), size);
-    const lines = Map.groupBy(headings, ({ y }) => y);
-    for (const line of lines.values()) {
+    for (const height of new Set(headings.map(({ y }) => y))) {
+      const line = headings.filter(({ y }) => y === height);
       for (let i = 1; i < line.length; i += 1) {
         expect(line[i]!.x - line[i - 1]!.x).toBeGreaterThanOrEqual(
           size.measure("Group 0 12"),

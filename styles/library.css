@@ -145,6 +145,7 @@
   position: absolute;
   inset-inline: 0;
 }
+.lib-group .group [role="cell"],
 .lib-group .group h2,
 .lib-group .group button {
   display: flex;
@@ -152,9 +153,8 @@
   gap: 7px;
   height: 100%;
 }
-.lib-group .group h2 {
-  flex: 1;
-}
+.lib-group .group [role="cell"],
+.lib-group .group h2,
 .lib-group .group button {
   flex: 1;
 }
