@@ -12,7 +12,7 @@ import type {
   ObjectType,
   RawExplorerBundle,
 } from "@/lib/opentide/types";
-import type { SlimVocab, VocabIndex } from "@/lib/opentide/vocab";
+import type { SlimVocab } from "@/lib/opentide/vocab";
 
 describe("catalogDataUrl", () => {
   function withBasePath(value: string | undefined, run: () => void) {
@@ -29,8 +29,8 @@ describe("catalogDataUrl", () => {
 
   it("prefixes NEXT_PUBLIC_BASE_PATH without a trailing slash", () => {
     withBasePath("/library/", () => {
-      expect(catalogDataUrl("vocab.index.json")).toBe(
-        "/library/data/vocab.index.json",
+      expect(catalogDataUrl("explorer.vocab.json")).toBe(
+        "/library/data/explorer.vocab.json",
       );
     });
   });
@@ -227,7 +227,6 @@ describe("loadCatalog", () => {
       },
     ],
   };
-  const fullVocab: VocabIndex = { actors: { APT29: { name: "APT29" } } };
   const slimVocab: SlimVocab = {
     version: 1,
     vocabs: {
@@ -266,7 +265,6 @@ describe("loadCatalog", () => {
     const fetch = serve({
       "explorer.bundle.json": raw,
       "explorer.vocab.json": slimVocab,
-      "vocab.index.json": fullVocab,
     });
     const stages: string[] = [];
 
@@ -278,36 +276,30 @@ describe("loadCatalog", () => {
     expect(bundle.models.threat.t1).toEqual({ name: "Threat" });
     expect(vocabIndex["att&ck"]?.T1078?.name).toBe("Valid Accounts");
     expect(vocabIndex["att&ck"]?.t1078).toBe(vocabIndex["att&ck"]?.T1078);
-    // The 15 MB index is only the fallback.
-    expect(fetch.mock.calls.map(([url]) => url)).not.toContain(
-      "/data/vocab.index.json",
+    // Nothing that may be missing: each 404 is an error in the console of every page.
+    expect(fetch.mock.calls.map(([url]) => url).toSorted()).toEqual([
+      "/data/explorer.bundle.json",
+      "/data/explorer.vocab.json",
+    ]);
+  });
+
+  it("asks for the visibility export only when the site has one", async () => {
+    const fetch = serve({
+      "explorer.bundle.json": raw,
+      "explorer.vocab.json": slimVocab,
+      "explorer.visibility.json": {},
+    });
+    await loadCatalog(undefined, true);
+    expect(fetch.mock.calls.map(([url]) => url)).toContain(
+      "/data/explorer.visibility.json",
     );
   });
 
-  it("falls back to the full vocabulary without a slim one", async () => {
-    serve({ "explorer.bundle.json": raw, "vocab.index.json": fullVocab });
-
-    expect((await loadCatalog()).vocabIndex).toEqual(fullVocab);
-  });
-
-  it("falls back to the full vocabulary when the slim file is not slim", async () => {
-    serve({
-      "explorer.bundle.json": raw,
-      "explorer.vocab.json": { actors: {} },
-      "vocab.index.json": fullVocab,
-    });
-
-    expect((await loadCatalog()).vocabIndex).toEqual(fullVocab);
-  });
-
-  it("loads with an empty vocabulary when neither is available", async () => {
-    serve({
-      "explorer.bundle.json": raw,
-      "explorer.vocab.json": null,
-      "vocab.index.json": "{ not json",
-    });
-
-    expect((await loadCatalog()).vocabIndex).toEqual({});
+  it("loads with an empty vocabulary when it is missing or not one", async () => {
+    for (const vocab of [null, { actors: {} }, "{ not json"]) {
+      serve({ "explorer.bundle.json": raw, "explorer.vocab.json": vocab });
+      expect((await loadCatalog()).vocabIndex).toEqual({});
+    }
   });
 
   it("fails when the bundle is unavailable, before indexing", async () => {

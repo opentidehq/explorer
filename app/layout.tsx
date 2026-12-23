@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import { preload } from "react-dom";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { catalogDataUrl } from "@/lib/data/catalog";
+import { VISIBILITY_ATTRIBUTE, catalogDataUrl } from "@/lib/data/catalog";
+import { hasVisibilitySync } from "@/lib/data/server";
 import { inter, jetbrainsMono } from "@/lib/fonts";
+import { VISIBILITY_FILE } from "@/lib/opentide/visibility";
+import { OPEN_GRAPH } from "./open-graph";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,10 +17,7 @@ export const metadata: Metadata = {
   description:
     "Explore the opentide library: threats, detection objectives, signals and rules, linked by the opentide ontology and mapped to ATT&CK.",
   applicationName: "opentide library",
-  openGraph: {
-    type: "website",
-    siteName: "opentide library",
-  },
+  openGraph: OPEN_GRAPH,
 };
 
 export const viewport: Viewport = {
@@ -32,20 +32,21 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Start both catalogue requests with the HTML, in parallel with the scripts.
-  preload(catalogDataUrl("explorer.bundle.json"), {
-    as: "fetch",
-    crossOrigin: "anonymous",
-  });
-  preload(catalogDataUrl("explorer.vocab.json"), {
-    as: "fetch",
-    crossOrigin: "anonymous",
-  });
+  const hasVisibility = hasVisibilitySync();
+  // Start the catalogue's requests with the HTML, in parallel with the scripts.
+  for (const file of [
+    "explorer.bundle.json",
+    "explorer.vocab.json",
+    ...(hasVisibility ? [VISIBILITY_FILE] : []),
+  ]) {
+    preload(catalogDataUrl(file), { as: "fetch", crossOrigin: "anonymous" });
+  }
 
   return (
     <html
       lang="en"
       className={`${inter.variable} ${jetbrainsMono.variable}`}
+      {...(hasVisibility ? { [VISIBILITY_ATTRIBUTE]: "" } : {})}
       suppressHydrationWarning
     >
       <body className="h-dvh overflow-hidden">

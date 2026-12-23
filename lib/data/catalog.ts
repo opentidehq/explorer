@@ -100,28 +100,37 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   }
 }
 
-/**
- * The slim vocabulary when the build wrote one; the full index otherwise (bundles from
- * `opentide generate explorer`, local dev before codegen).
- */
+/** The corpus's vocabulary; a site always ships one, so a missing file means ids for names. */
 async function loadVocab(): Promise<VocabIndex> {
   const slim = await fetchJson<unknown>(catalogDataUrl("explorer.vocab.json"));
-  if (isSlimVocab(slim)) return expandSlimVocab(slim);
+  return isSlimVocab(slim) ? expandSlimVocab(slim) : {};
+}
+
+/**
+ * On `<html>`: `data-visibility` when the site has a visibility export. The export is
+ * opt-in, and asking for a file that is not there logs an error on every page.
+ */
+export const VISIBILITY_ATTRIBUTE = "data-visibility";
+
+function siteHasVisibility(): boolean {
   return (
-    (await fetchJson<VocabIndex>(catalogDataUrl("vocab.index.json"))) ?? {}
+    typeof document !== "undefined" &&
+    document.documentElement.hasAttribute(VISIBILITY_ATTRIBUTE)
   );
 }
 
 /** Load catalogue JSON once from `/data`. Pages must not inline these files. */
 export async function loadCatalog(
   onStage?: (stage: CatalogStage) => void,
+  hasVisibility: boolean = siteHasVisibility(),
 ): Promise<CatalogPayload> {
   onStage?.("fetching");
   const [bundle, vocabIndex, visibility] = await Promise.all([
     fetchJson<RawExplorerBundle>(catalogDataUrl("explorer.bundle.json")),
     loadVocab(),
-    // Optional: a corpus that did not export visibility has no file, and no view.
-    fetchJson<unknown>(catalogDataUrl(VISIBILITY_FILE)),
+    hasVisibility
+      ? fetchJson<unknown>(catalogDataUrl(VISIBILITY_FILE))
+      : Promise.resolve(null),
   ]);
 
   if (!bundle) {
