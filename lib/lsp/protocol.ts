@@ -119,15 +119,17 @@ export function tokenKind(type: string): TokenKind {
       return "kw";
     case "function":
     case "method":
+      return "fn";
     case "macro":
     case "decorator":
-      return "fn";
+      return "macro";
     case "string":
     case "regexp":
       return "str";
     case "number":
-    case "enumMember":
       return "num";
+    case "enumMember":
+      return "const";
     case "comment":
       return "comment";
     case "operator":
@@ -139,9 +141,15 @@ export function tokenKind(type: string): TokenKind {
     case "struct":
     case "interface":
     case "enum":
-    case "namespace":
     case "typeParameter":
       return "type";
+    case "namespace":
+      return "scope";
+    case "variable":
+      return "var";
+    case "parameter":
+    case "event":
+      return "param";
     default:
       return "plain";
   }

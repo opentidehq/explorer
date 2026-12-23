@@ -1,10 +1,11 @@
-import type {
-  BundleObjectSummary,
-  ExplorerBundle,
-  ModelsIndex,
-  ObjectBody,
-  ObjectType,
-  RawExplorerBundle,
+import { asArray, asRecord, asStrings, emptyIndex } from "@/lib/opentide/json";
+import {
+  OBJECT_TYPES,
+  type BundleObjectSummary,
+  type ExplorerBundle,
+  type ModelsIndex,
+  type ObjectBody,
+  type RawExplorerBundle,
 } from "@/lib/opentide/types";
 import {
   VISIBILITY_FILE,
@@ -23,27 +24,20 @@ export function catalogDataUrl(filename: string): string {
   return `${prefix}/data/${filename}`;
 }
 
-function asStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string");
-}
-
-const TYPES: ObjectType[] = ["threat", "objective", "signal", "rule"];
-
 /** Rebuild the per-type model index from `flatIndex` and the summaries' types. */
 function modelsFromSummaries(
   flatIndex: Record<string, ObjectBody>,
   summaries: BundleObjectSummary[],
 ): ModelsIndex {
   const models: ModelsIndex = {
-    threat: {},
-    objective: {},
-    signal: {},
-    rule: {},
+    threat: emptyIndex(),
+    objective: emptyIndex(),
+    signal: emptyIndex(),
+    rule: emptyIndex(),
   };
   for (const summary of summaries) {
     const body = flatIndex[summary.uuid];
-    if (body && TYPES.includes(summary.type)) {
+    if (body && OBJECT_TYPES.includes(summary.type)) {
       models[summary.type][summary.uuid] = body;
     }
   }
@@ -57,24 +51,32 @@ function modelsFromSummaries(
 export function normalizeExplorerBundle(
   bundle: RawExplorerBundle | ExplorerBundle,
 ): ExplorerBundle {
-  const flatIndex = bundle.flatIndex ?? {};
-  const summaries = (bundle.summaries ?? []).map((summary) => ({
-    ...summary,
-    techniques: asStringArray(summary.techniques),
-    actors: asStringArray(summary.actors),
-    platforms: asStringArray(summary.platforms),
-  }));
+  const flatIndex = (asRecord(bundle.flatIndex) ?? {}) as Record<
+    string,
+    ObjectBody
+  >;
+  const summaries = asArray(bundle.summaries).flatMap((value) => {
+    const summary = asRecord(value);
+    if (!summary) return [];
+    // `enrichBundle` reads every field again: here only the lists are made whole.
+    return {
+      ...(summary as unknown as BundleObjectSummary),
+      techniques: asStrings(summary["techniques"]),
+      actors: asStrings(summary["actors"]),
+      platforms: asStrings(summary["platforms"]),
+    };
+  });
 
-  const raw = bundle.models;
+  const raw = asRecord(bundle.models);
   const models: ModelsIndex =
-    raw && TYPES.every((type) => raw[type])
-      ? (raw as ModelsIndex)
+    raw && OBJECT_TYPES.every((type) => asRecord(raw[type]))
+      ? (raw as unknown as ModelsIndex)
       : modelsFromSummaries(flatIndex, summaries);
 
   return {
     ...bundle,
     flatIndex,
-    chaining: bundle.chaining ?? {},
+    chaining: (asRecord(bundle.chaining) ?? {}) as ExplorerBundle["chaining"],
     summaries,
     models,
     signals: bundle.signals ?? { ...models.signal },

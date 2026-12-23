@@ -1,3 +1,4 @@
+import type { Detection } from "@/lib/explorer/detection";
 import { idle } from "@/lib/explorer/idle";
 import { platformId } from "@/lib/opentide/platforms";
 import type {
@@ -61,13 +62,41 @@ export interface SearchSources {
   techniquesOf?: (summary: BundleObjectSummary) => string[];
   /** An actor's name and aliases: an object holds only its id (`att&ck::G0007`). */
   actorNames?: (actor: string) => string[];
+  /** What clauses match beyond the summary (lib/explorer/facts.ts). */
+  factsOf?: (summary: BundleObjectSummary) => DocumentFacts | undefined;
+}
+
+/**
+ * What an object is by its place in the library: some of it its own, some taken from what it
+ * detects or what detects it. Clauses match it; words do not, or a search for a platform's
+ * name would find every threat its rules detect.
+ */
+export interface DocumentFacts {
+  detection: Detection;
+  /** The kill chain steps of its threats, in the chain's order. */
+  stages: string[];
+  /** The ATT&CK tactics of its techniques, the one most of them serve first. */
+  tactics: string[];
+  /** Surfaces as the vocabulary writes them: `OS::Windows::Desktop`. */
+  surfaces: string[];
+  /** Criticality, priority or severity, whichever its type has. */
+  criticality: string | null;
+  /** The names of the actors its threats name. */
+  actors: string[];
+  /** The platforms of the rules that detect it. */
+  platforms: string[];
+}
+
+/** A search document with what clauses match beside it. */
+export interface IndexableDocument extends SearchDocument {
+  facts?: DocumentFacts;
 }
 
 /** Search documents straight from the bundle: one per object. */
 export function buildSearchDocuments(
   bundle: ExplorerBundle,
-  { techniquesOf, actorNames }: SearchSources = {},
-): SearchDocument[] {
+  { techniquesOf, actorNames, factsOf }: SearchSources = {},
+): IndexableDocument[] {
   return bundle.summaries.map((summary) => ({
     id: summary.uuid,
     uuid: summary.uuid,
@@ -84,6 +113,7 @@ export function buildSearchDocuments(
     status: summary.status ?? "",
     relatedCount: summary.relatedCount,
     body: bundle.flatIndex[summary.uuid],
+    facts: factsOf?.(summary),
   }));
 }
 
@@ -93,17 +123,36 @@ type ValueField = Exclude<keyof ExcludedValues, "deploy">;
 class IndexedDocument {
   readonly name: string;
   readonly values: Record<ValueField, readonly string[]>;
+  /** The actors it names itself, for words. */
+  readonly ownActors: readonly string[];
   private text: string | undefined;
 
-  constructor(readonly doc: SearchDocument) {
+  constructor(readonly doc: IndexableDocument) {
+    const { facts } = doc;
     this.name = foldText(doc.name);
+    this.ownActors = doc.actors.map(foldValue);
     this.values = {
       types: [doc.type],
       uuids: [doc.uuid.toLowerCase()],
-      platforms: doc.platforms.map(platformId),
+      detections: facts ? [facts.detection] : [],
+      stages: facts?.stages.map(foldValue) ?? [],
+      tactics: facts?.tactics.map(foldValue) ?? [],
+      surfaces: facts?.surfaces.map(foldValue) ?? [],
+      criticalities: facts?.criticality ? [foldValue(facts.criticality)] : [],
+      platforms: [
+        ...new Set([
+          ...doc.platforms.map(platformId),
+          ...(facts?.platforms ?? []),
+        ]),
+      ],
       statuses: doc.status ? [foldText(doc.status)] : [],
       techniques: doc.techniques.map((id) => id.toUpperCase()),
-      actors: doc.actors.map(foldValue),
+      actors: [
+        ...new Set([
+          ...this.ownActors,
+          ...(facts?.actors.map(foldValue) ?? []),
+        ]),
+      ],
       schemas: doc.schema ? [foldText(doc.schema)] : [],
       tlps: doc.tlp ? [foldTlp(doc.tlp)] : [],
     };
@@ -115,9 +164,9 @@ class IndexedDocument {
       this.name,
       ...this.values.uuids,
       this.values.techniques.join(" ").toLowerCase(),
-      this.values.actors.join(" "),
+      this.ownActors.join(" "),
       this.doc.platforms.join(" ").toLowerCase(),
-      this.values.platforms.join(" "),
+      this.doc.platforms.map(platformId).join(" "),
       foldText(bodyText(this.doc.body)),
     ].join("\n");
     return this.text;
@@ -147,7 +196,7 @@ export interface SearchIndex {
   known: (field: ValueField) => ReadonlySet<string>;
 }
 
-export function createSearchIndex(documents: SearchDocument[]): SearchIndex {
+export function createSearchIndex(documents: IndexableDocument[]): SearchIndex {
   const entries = documents.map((doc) => new IndexedDocument(doc));
   const known = new Map<ValueField, ReadonlySet<string>>();
   return {
@@ -191,6 +240,11 @@ export async function warmSearch(
   }
 }
 
+/** A path and what lies under it: `os::windows` holds `os::windows::desktop`. */
+function isWithin(path: string, parent: string): boolean {
+  return path === parent || path.startsWith(`${parent}::`);
+}
+
 function includesTechnique(techniques: readonly string[], id: string): boolean {
   return techniques.some((t) => t === id || t.startsWith(`${id}.`));
 }
@@ -217,8 +271,19 @@ function valueTest(
       : field === "tlps"
         ? foldTlp(value)
         : foldValue(value);
+  if (field === "surfaces") {
+    // Part of the corpus's paths, or still being typed.
+    for (const known of index.known(field)) {
+      if (isWithin(known, wanted)) {
+        return (paths) => paths.some((path) => isWithin(path, wanted));
+      }
+    }
+  }
   const whole =
-    field === "types" || field === "uuids" || index.known(field).has(wanted);
+    field === "types" ||
+    field === "detections" ||
+    field === "uuids" ||
+    index.known(field).has(wanted);
   return whole
     ? (values) => values.includes(wanted)
     : (values) => values.some((v) => v.includes(wanted));
@@ -226,13 +291,18 @@ function valueTest(
 
 const VALUE_FIELDS: readonly ValueField[] = [
   "types",
-  "uuids",
-  "platforms",
-  "statuses",
+  "detections",
+  "stages",
   "techniques",
+  "tactics",
   "actors",
+  "surfaces",
+  "platforms",
+  "criticalities",
+  "statuses",
   "schemas",
   "tlps",
+  "uuids",
 ];
 
 type EntryTest = (entry: IndexedDocument) => boolean;
@@ -267,7 +337,7 @@ function filterPredicate(
 
 /** How well one term matches; 0 means it does not. */
 function termScore(entry: IndexedDocument, term: string): number {
-  const { name, values } = entry;
+  const { name, values, ownActors } = entry;
   if (name === term) return 120;
   if (name.startsWith(term)) return 80;
   const at = name.indexOf(term);
@@ -278,7 +348,7 @@ function termScore(entry: IndexedDocument, term: string): number {
   ) {
     return 45;
   }
-  if (values.actors.some((actor) => actor.includes(term))) return 30;
+  if (ownActors.some((actor) => actor.includes(term))) return 30;
   return entry.hay.includes(term) ? 8 : 0;
 }
 

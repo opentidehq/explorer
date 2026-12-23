@@ -1,31 +1,33 @@
 import type { Metadata, Viewport } from "next";
 import { preload } from "react-dom";
-import { ThemeProvider } from "@/components/theme/theme-provider";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { VISIBILITY_ATTRIBUTE, catalogDataUrl } from "@/lib/data/catalog";
 import { hasVisibilitySync } from "@/lib/data/server";
-import { inter, jetbrainsMono } from "@/lib/fonts";
+import { geist, jetbrainsMono } from "@/lib/fonts";
 import { VISIBILITY_FILE } from "@/lib/opentide/visibility";
-import { OPEN_GRAPH } from "./open-graph";
-import "./globals.css";
+import { openGraph, siteName } from "./open-graph";
+import "@/styles/base.css";
+import "@/styles/shell.css";
+import "@/styles/code.css";
+import "@/styles/library.css";
+import "@/styles/object.css";
+import "@/styles/graph.css";
+import "@/styles/attack.css";
+import "@/styles/coverage.css";
+import "@/styles/visibility.css";
+import "@/styles/checks.css";
 
-export const metadata: Metadata = {
-  title: {
-    default: "opentide library",
-    template: "%s · opentide library",
-  },
-  description:
-    "Explore the opentide library: threats, detection objectives, signals and rules, linked by the opentide ontology and mapped to ATT&CK.",
-  applicationName: "opentide library",
-  openGraph: OPEN_GRAPH,
-};
+export function generateMetadata(): Metadata {
+  const name = siteName();
+  return {
+    title: { default: name, template: `%s · ${name}` },
+    description:
+      "Threats, the objectives and signals that describe how to detect them, and the rules that do, mapped to ATT&CK.",
+    applicationName: name,
+    openGraph: openGraph(),
+  };
+}
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f6fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0b" },
-  ],
-};
+export const viewport: Viewport = { themeColor: "#001489" };
 
 export default function RootLayout({
   children,
@@ -45,17 +47,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${geist.variable} ${jetbrainsMono.variable}`}
       {...(hasVisibility ? { [VISIBILITY_ATTRIBUTE]: "" } : {})}
-      suppressHydrationWarning
     >
-      <body className="h-dvh overflow-hidden">
-        <ThemeProvider>
-          <TooltipProvider delayDuration={300} skipDelayDuration={150}>
-            {children}
-          </TooltipProvider>
-        </ThemeProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

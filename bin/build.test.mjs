@@ -292,8 +292,8 @@ describe("runNode", () => {
 });
 
 describe("stageApp", () => {
-  const appFiles = ["app", "components", "lib", "public"];
-  const configFiles = ["next.config.ts", "postcss.config.mjs", "tsconfig.json"];
+  const appFiles = ["app", "components", "lib", "public", "styles"];
+  const configFiles = ["next.config.ts", "tsconfig.json"];
 
   /** @param {string} root */
   function fakePackage(root) {
@@ -332,11 +332,6 @@ describe("stageApp", () => {
     expect(fs.existsSync(path.join(checkout, ".opentide-explorer"))).toBe(
       false,
     );
-  });
-
-  it("is a repository root to Tailwind, which would else scan node_modules", () => {
-    const { app } = stageApp(fakePackage(tempDir()));
-    expect(fs.existsSync(path.join(app, ".git"))).toBe(true);
   });
 
   it("copies an installed package's app beside its node_modules", () => {

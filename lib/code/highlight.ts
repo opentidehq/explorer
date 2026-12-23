@@ -1,5 +1,5 @@
 /**
- * Small tokenizers for the deep-tide code panels: YAML object files and detection queries
+ * Small tokenizers for the code boxes: YAML object files and detection queries
  * (KQL, SPL, ES|QL, Lucene, SQL-like). They colour what a reader scans for — keys, strings,
  * keywords, pipes, comments — in the site's code palette, and stay a few kilobytes instead of
  * a grammar engine. Unknown text passes through as plain ink, so nothing is ever dropped.
@@ -15,7 +15,36 @@ export type TokenKind =
   | "type"
   | "op"
   | "punct"
-  | "comment";
+  | "comment"
+  | "const"
+  | "macro"
+  | "scope"
+  | "var"
+  | "param";
+
+/** The palette of opentide.org's code boxes (styles/code.css). */
+const CLASSES: Record<TokenKind, string | undefined> = {
+  plain: undefined,
+  key: "xy",
+  str: "xs",
+  num: "xn",
+  kw: "xk",
+  fn: "xf",
+  type: "xt",
+  op: "xo",
+  punct: "xo",
+  comment: "xm",
+  const: "xb",
+  macro: "xh",
+  scope: "xu",
+  var: "xv",
+  param: "xa",
+};
+
+/** A token's class. A pipe stands out from other operators: it is where a query turns. */
+export function tokenClass(kind: TokenKind, text: string): string | undefined {
+  return kind === "op" && text === "|" ? "xp" : CLASSES[kind];
+}
 
 export interface Token {
   text: string;

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { ExplorerApp } from "@/components/explorer/explorer-app";
+import { ExplorerApp } from "@/components/shell/explorer-app";
 import {
   loadBundleSync,
   objectMetadataSync,
   objectRouteParams,
 } from "@/lib/data/server";
-import { TYPE_LABELS } from "@/lib/graph/type-icons";
+import { TYPE_LABELS } from "@/lib/opentide/type-names";
 import type { ObjectType } from "@/lib/opentide/types";
-import { OPEN_GRAPH } from "../../open-graph";
+import { openGraph, siteName } from "../../open-graph";
 
 const ROUTE_TYPES: Record<string, ObjectType> = {
   threats: "threat",
@@ -35,11 +35,11 @@ export async function generateMetadata({
   if (!found || ROUTE_TYPES[type] !== found.summary.type) return {};
   const { summary, description } = found;
   const title = summary.name;
-  const lead = `${TYPE_LABELS[summary.type]} in the opentide library`;
+  const lead = `${TYPE_LABELS[summary.type]} in ${siteName()}`;
   return {
     title,
     description: description ?? lead,
-    openGraph: { ...OPEN_GRAPH, title, description: description ?? lead },
+    openGraph: { ...openGraph(), title, description: description ?? lead },
   };
 }
 
@@ -49,5 +49,11 @@ export default async function ObjectRoutePage({
   params: Promise<Params>;
 }) {
   const { uuid } = await params;
-  return <ExplorerApp initialId={uuid} />;
+  const found = objectMetadataSync(uuid);
+  return (
+    <ExplorerApp
+      title={found?.summary.name ?? siteName()}
+      lead={found?.description}
+    />
+  );
 }

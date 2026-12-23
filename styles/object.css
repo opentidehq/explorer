@@ -1,0 +1,629 @@
+/* The object pane: a head that stays, then the page, the links or the file. */
+.ob-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.ob-bar {
+  gap: 2px;
+  padding-right: calc(var(--gut) - 6px);
+}
+.ob-type {
+  flex: none;
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.ob-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ob-steps i {
+  font-style: normal;
+}
+:is(.ob-bar, .vp-head) .btn {
+  padding: 0 7px;
+  font-size: 13px;
+  color: var(--mut);
+}
+:is(.ob-bar, .vp-head) .btn:hover {
+  color: var(--ink);
+}
+.ob-tool svg {
+  width: 16px;
+  height: 16px;
+}
+.ob-tool > span {
+  display: none;
+}
+.ob-head h1 {
+  padding: 2px var(--gut) 0;
+  font-size: 17px;
+  font-weight: 640;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.ob-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px var(--gut) 0;
+  font-size: 13.5px;
+}
+.ob-state > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.ob-state[data-state="none"] {
+  color: var(--redt);
+  font-weight: 560;
+}
+.ob-tabs {
+  height: 36px;
+  margin-left: 0;
+  padding: 0 calc(var(--gut) - 10px);
+}
+.ob-platforms {
+  flex: none;
+  display: inline-flex;
+  gap: 5px;
+}
+
+/* On black, the logos drawn in black stand on white. */
+.ob .code .logo {
+  padding: 2px;
+  border-radius: 3px;
+  background: #fff;
+}
+
+/* The page ------------------------------------------------------------------------------- */
+.ob-read {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 14px var(--gut) 40px;
+}
+.ob-column {
+  display: contents;
+}
+.ob-top,
+.ob-side,
+.ob-main,
+.ob-about {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ob-side {
+  order: 1;
+}
+.ob-main {
+  order: 2;
+}
+.ob-about {
+  order: 3;
+}
+.ob-read .ob-column > :empty {
+  display: none;
+}
+.ob-section > h2,
+.ob-chain h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  margin-bottom: 5px;
+  font-size: 14px;
+  font-weight: 620;
+}
+.ob-section > h3 {
+  margin-top: 12px;
+  font-size: 13.5px;
+}
+.ob-section > * + .prose,
+.ob-section > * + .ob-example {
+  margin-top: 10px;
+}
+.ob-none,
+.ob-why {
+  font-size: 13px;
+  color: var(--mut);
+}
+.ob-more {
+  padding: 2px 0;
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* Facts: a name and its value on one line. */
+.ob-facts > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 10px;
+  padding: 2px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+  /* Its links stand a target's height apart. */
+  line-height: 24px;
+}
+.ob-facts > div:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.ob-facts dt {
+  color: var(--mut);
+}
+.ob-facts dd {
+  overflow-wrap: anywhere;
+}
+.ob-facts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.ob-facts li:not(:last-child)::after {
+  content: ",";
+}
+.term > a,
+.term > button {
+  text-decoration: underline;
+  text-decoration-color: var(--sky);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.term > button {
+  text-decoration-style: dotted;
+  cursor: help;
+}
+.term > :hover {
+  text-decoration-color: currentColor;
+}
+/* As they are written in the file: settings, and fields the page has no place for. */
+.ob-raw {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  column-gap: 24px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ob-raw > div {
+  display: flex;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ob-raw > [data-long] {
+  grid-column: 1 / -1;
+}
+.ob-raw dt {
+  flex: 0 1 auto;
+  max-width: 50%;
+  color: var(--mut);
+}
+.ob-raw dd {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+/* Rows of objects. */
+.ob-row {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.ob-rows > .ob-row + .ob-row {
+  border-top: 1px solid var(--line);
+}
+.ob-row > .dmark {
+  margin-top: 2px;
+}
+.ob-row > div {
+  flex: 1;
+}
+.ob-row-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.ob-row-line > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ob-row-line > a,
+.ob-techniques a,
+.ob-references a,
+.ob-sources a {
+  text-decoration: none;
+}
+.ob-row-line > a:hover,
+.ob-techniques a:hover,
+.ob-references a:hover,
+.ob-sources a:hover {
+  text-decoration: underline;
+}
+.ob-note {
+  flex: none;
+  max-width: 45%;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--mut);
+}
+.ob-note > .ob-platforms {
+  align-self: center;
+}
+.ob-row .ob-rows {
+  margin-top: 3px;
+}
+.ob-meta {
+  line-height: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 13px;
+  color: var(--mut);
+}
+.ob-needs {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-width: 75ch;
+}
+.ob-techniques li,
+.ob-sources li,
+.ob-references li {
+  padding: 3px 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.ob-techniques a {
+  display: flex;
+  gap: 8px;
+}
+.ob-techniques code {
+  flex: none;
+  width: 5.6em;
+}
+.ob-sources li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.ob-sources .ob-note {
+  max-width: none;
+}
+.ob-references a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ob-references b {
+  font-weight: 560;
+}
+
+/* A rule's queries: the platforms are the tabs of the box. */
+.ob-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ob-queries > .ob-raw {
+  margin-top: 8px;
+}
+.ob-platform,
+.ob-platform-tabs > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ob-platform-tabs {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -12px;
+}
+.ob-platform-tabs > * {
+  position: relative;
+  min-height: 38px;
+  padding: 0 12px;
+  color: #c6cbd6;
+}
+.ob-platform-tabs > :hover {
+  color: #fff;
+}
+.ob-platform-tabs > [aria-selected="true"] {
+  color: #fff;
+}
+.ob-platform-tabs > [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 12px 0;
+  height: 3px;
+  background: var(--sun);
+}
+.ob-platform-tabs > :focus-visible {
+  outline-offset: -4px;
+}
+.ob-platform-tabs > [aria-selected="false"] > b {
+  font-weight: 400;
+}
+.ob-example > * + * {
+  margin-top: 8px;
+}
+
+/* The links: one line runs through every step, and the object stands on it. */
+.ob-links {
+  padding: 14px var(--gut) 40px;
+}
+.ob-chain > li {
+  position: relative;
+  padding: 0 0 16px 20px;
+}
+.ob-chain > li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  bottom: -10px;
+  width: 1px;
+  background: var(--sky);
+}
+.ob-chain > li:last-child::before {
+  bottom: 0;
+}
+.ob-chain > li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid var(--blue);
+}
+.ob-chain > [data-self]::after {
+  background: var(--blue);
+}
+.ob-chain > [data-partial]::after {
+  border-style: dashed;
+}
+.ob-chain h2 {
+  margin-bottom: 2px;
+}
+.ob-chain h2 code {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mut);
+}
+.ob-chain h2 code + code {
+  margin-left: 0;
+}
+.ob-chain .prose {
+  color: var(--mut);
+  font-size: 13px;
+}
+.ob-missing li {
+  padding: 4px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The file. */
+.ob-file {
+  padding: 10px var(--gut) 40px;
+}
+.ob-verdict {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--mut);
+}
+.ob-file > .findings {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ob-file > .findings button:hover {
+  background: var(--wash);
+}
+.ob-file > .findings [data-s="error"] {
+  --f: var(--redt);
+}
+.ob-file > .findings [data-s="warning"] {
+  --f: #8a5a00;
+}
+.ob-file > .findings [data-s="info"],
+.ob-file > .findings [data-s="hint"] {
+  --f: var(--mut);
+}
+.ob-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12.5px var(--mono);
+  color: #c6cbd6;
+}
+
+/* Corpus prose ---------------------------------------------------------------------------- */
+.prose {
+  max-width: 75ch;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.prose > * + * {
+  margin-top: 8px;
+}
+.prose :is(h3, h4, h5, h6) {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 620;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :is(ul, ol) {
+  padding-left: 20px;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: 3px;
+}
+.prose strong {
+  font-weight: 620;
+}
+.prose :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--wash);
+}
+.prose pre {
+  padding: 10px 12px;
+  border-radius: var(--k);
+  background: var(--code);
+  color: var(--code-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.prose blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose-plain {
+  white-space: pre-wrap;
+}
+.prose-table {
+  overflow-x: auto;
+}
+.prose table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.prose :is(th, td) {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.hov .prose {
+  font-size: inherit;
+}
+.hov .prose :not(pre) > code,
+.hov .prose pre {
+  padding: 0;
+  background: none;
+}
+
+/* Room for more, as the pane is widened ---------------------------------------------------- */
+@container pane (width < 560px) {
+  .ob-queries figcaption,
+  .ob-queries .code-bar {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .ob-queries figcaption {
+    padding-top: 8px;
+  }
+  .ob-queries .ob-platform-tabs {
+    flex: 1 0 100%;
+  }
+  .ob-platform-tabs > [aria-selected="false"] > b {
+    display: none;
+  }
+  .ob-chain h2 code {
+    display: none;
+  }
+}
+@container pane (width < 420px) {
+  .ob-steps i {
+    display: none;
+  }
+}
+@container pane (width >= 620px) {
+  .ob-tool > span {
+    display: inline;
+  }
+}
+@container pane (width >= 860px) {
+  .ob-read {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(250px, 30cqi, 340px);
+    gap: 28px;
+    align-items: start;
+  }
+  .ob-column {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+}
+/* A short window (a phone on its side, a zoomed page): the head must not fill it. */
+@media (max-height: 520px) {
+  .ob-head {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  .ob-tabs {
+    height: 44px;
+  }
+  :is(.ob-bar, .vp-head) .btn {
+    min-width: 40px;
+    padding: 0 9px;
+  }
+  .ob-steps {
+    margin-left: 0;
+  }
+  @media (max-width: 380px) {
+    :is(.ob-bar, .vp-head) .btn {
+      min-width: 36px;
+      padding: 0 7px;
+    }
+  }
+  .ob-row,
+  .ob-techniques li,
+  .ob-sources li,
+  .ob-references li {
+    padding: 9px 0;
+    font-size: 14.5px;
+  }
+  .ob-facts > div {
+    padding: 7px 0;
+    font-size: 14.5px;
+  }
+  .prose {
+    font-size: 15px;
+  }
+  .ob-more {
+    min-height: 44px;
+  }
+}

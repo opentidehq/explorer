@@ -5,7 +5,6 @@ import {
   loadResult,
   objectsAtLeast,
   saveResult,
-  summariseByCode,
   type CheckTarget,
   type CorpusResult,
 } from "./corpus-check";
@@ -101,6 +100,7 @@ describe("checkCorpus", () => {
             severity: 1,
             message: "kql_unknown_table here",
             field: "configurations.sentinel.query",
+            line: 1,
           },
         ],
         // A made-up file name is no finding of the object's.
@@ -110,6 +110,7 @@ describe("checkCorpus", () => {
             severity: 3,
             message: "metadata_recommended here",
             field: null,
+            line: 1,
           },
         ],
       },
@@ -247,32 +248,6 @@ const RESULT: CorpusResult = {
 };
 
 describe("summaries", () => {
-  it("groups by code, worst and most frequent first", () => {
-    expect(summariseByCode(RESULT)).toEqual([
-      {
-        code: "kql_unknown_table",
-        severity: 1,
-        count: 2,
-        objects: [{ uuid: "a", fields: ["x.query", "y.query"], message: "t" }],
-      },
-      {
-        code: "schema_validation",
-        severity: 2,
-        count: 1,
-        objects: [{ uuid: "c", fields: ["name"], message: "s" }],
-      },
-      {
-        code: "metadata_recommended",
-        severity: 3,
-        count: 2,
-        objects: [
-          { uuid: "a", fields: [], message: "m" },
-          { uuid: "b", fields: [], message: "m" },
-        ],
-      },
-    ]);
-  });
-
   it("lists the objects at a severity or worse", () => {
     expect(objectsAtLeast(RESULT, 1)).toEqual(["a"]);
     expect(objectsAtLeast(RESULT, 2)).toEqual(["a", "c"]);

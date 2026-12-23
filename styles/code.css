@@ -1,0 +1,319 @@
+/* opentide.org's syntax colours: lib/code/highlight.ts names them. */
+.xk {
+  color: #ff7ab8;
+  font-weight: 600;
+}
+.xp {
+  color: #ff9e64;
+  font-weight: 600;
+}
+.xf {
+  color: #7ab8ff;
+}
+.xt {
+  color: #4fe3c1;
+  font-weight: 600;
+}
+.xv {
+  color: #ffd78a;
+}
+.xs {
+  color: #a8e06c;
+}
+.xn,
+.xb {
+  color: #ffb054;
+}
+.xb {
+  font-weight: 600;
+}
+.xa {
+  color: #d9a5ff;
+}
+.xm {
+  color: #939aa8;
+  font-style: italic;
+}
+.xo {
+  color: #9fb1cc;
+}
+.xy {
+  color: #79d0ff;
+}
+.xu {
+  color: #b8a2ff;
+}
+.xh {
+  color: #ffcc00;
+  font-weight: 600;
+}
+
+/* A box of code: a bar with what it is and its tools, the code, its findings. */
+.code {
+  background: var(--code);
+  color: var(--code-ink);
+  border-radius: var(--k);
+  overflow: hidden;
+  --acc: var(--sun);
+  --line: var(--code-line);
+  --mut: var(--code-mut);
+}
+.code figcaption,
+.code-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 6px 0 12px;
+  background: var(--code2);
+  font-size: 13.5px;
+}
+.code figcaption b,
+.code-bar b {
+  font-weight: 620;
+}
+.code figcaption em {
+  font-style: normal;
+  color: #c6cbd6;
+}
+.code-tools {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  color: #c6cbd6;
+}
+.code-tools > span {
+  padding-right: 10px;
+  white-space: nowrap;
+}
+.code-tools button {
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--s);
+}
+.code-tools button:hover {
+  background: var(--code-line);
+  color: #fff;
+}
+.code-tools [aria-pressed="true"] {
+  background: var(--code-line);
+  color: var(--sun);
+}
+.code pre {
+  overflow: auto;
+  padding: 10px 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  scrollbar-color: #4a5162 transparent;
+}
+.code pre:focus-visible {
+  outline-offset: -3px;
+}
+.code[data-collapsed] pre {
+  overflow-y: hidden;
+}
+.code pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font-size: 1em;
+}
+.code-lines,
+.code-chunk {
+  display: block;
+}
+.code-lines[data-long] > .code-chunk {
+  content-visibility: auto;
+}
+.ln {
+  display: block;
+  position: relative;
+  min-height: 1.6em;
+  padding: 0 20px 0 calc(var(--digits, 3ch) + 28px);
+}
+.ln::before {
+  content: attr(data-n);
+  position: absolute;
+  left: 0;
+  width: calc(var(--digits, 3ch) + 12px);
+  text-align: right;
+  color: #7b8292;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The findings' colours on black: `--f` for a line and its words. */
+[data-s="error"],
+[data-f="error"] {
+  --f: #ff7d7d;
+}
+[data-s="warning"],
+[data-f="warning"] {
+  --f: #ffc24b;
+}
+[data-s="info"],
+[data-f="info"],
+[data-s="hint"],
+[data-f="hint"] {
+  --f: #93a4ff;
+}
+.ln[data-f]::before {
+  color: var(--f);
+  font-weight: 600;
+}
+.ln[data-marked] {
+  background: #2b2a1b;
+  box-shadow: inset 3px 0 var(--sun);
+}
+.fnd {
+  text-decoration: underline wavy var(--f);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.code[data-wrap] pre code {
+  width: auto;
+}
+.code[data-wrap] .ln {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+[data-stop] {
+  border-radius: 3px;
+}
+[data-stop]:hover,
+[data-stop][aria-describedby] {
+  background: #343a49;
+}
+[data-stop]:focus-visible {
+  outline-offset: 0;
+}
+.code-more {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--code-line);
+  background: var(--code2);
+  font-size: 13px;
+  color: #c6cbd6;
+}
+.code-more:hover {
+  color: #fff;
+}
+.code-more:focus-visible {
+  outline-offset: -3px;
+}
+.code-none {
+  padding: 14px;
+  font-size: 13.5px;
+  color: #c6cbd6;
+}
+
+/* Findings: under a query on black, above a file on white. */
+.findings button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.findings button:focus-visible {
+  outline-offset: -3px;
+}
+.findings span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.findings b {
+  flex: none;
+  width: 4.3em;
+  font-weight: 620;
+  color: var(--f);
+}
+.findings b::first-letter {
+  text-transform: uppercase;
+}
+.findings small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.findings i {
+  flex: none;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--mut);
+}
+.code .findings button:hover {
+  background: var(--code2);
+}
+
+/* What a token or a value means, beside it. */
+.hov {
+  position: fixed;
+  z-index: 85;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 16px));
+  max-height: 300px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #23262e;
+  color: #e4e7ee;
+  border: 1px solid #4a5162;
+  border-radius: var(--k);
+  padding: 9px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  scrollbar-width: thin;
+  scrollbar-color: #4a5162 transparent;
+  --acc: var(--sun);
+  --line: #4a5162;
+}
+.hov > * + *,
+.hov .prose > * + * {
+  margin-top: 6px;
+}
+.hov b,
+.hov strong {
+  color: #fff;
+  font-weight: 620;
+}
+.hov code {
+  color: #7ab8ff;
+}
+.hov pre {
+  white-space: pre-wrap;
+  font-size: 12.5px;
+}
+.hov ul {
+  padding-left: 16px;
+  list-style: disc;
+}
+.hov hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.hov-finding b {
+  color: var(--f);
+}
+.hov-finding b::first-letter {
+  text-transform: uppercase;
+}
+@media (max-width: 640px) {
+  .code-tools button {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+  .code-more {
+    min-height: 44px;
+  }
+  .findings button {
+    min-height: 44px;
+  }
+}

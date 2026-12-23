@@ -1,0 +1,376 @@
+/* opentide.org's colours and type at an app's density. One theme: there is no dark mode. */
+:root {
+  --blue: #001489;
+  --sun: #ffcc00;
+  --bg: #fff;
+  --ink: #001489;
+  --mut: #4051a3;
+  /* A zero, or what is off: it stands back and can still be read. */
+  --faint: #5a69b0;
+  --line: #d3dbf5;
+  --hair: #e6ebfa;
+  --wash: #edf1fd;
+  --sky: #aebcff;
+  --lift: #0a24ac;
+  --red: #e5352b;
+  --redb: #ff6b5e;
+  --redt: #c8281e;
+  --sans:
+    var(--font-geist), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono:
+    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  /* Corners: rows and controls, menus and boxes, the largest panels. */
+  --s: 4px;
+  --k: 8px;
+  --r: 12px;
+  /* Heights: the bar, a control, a list's row. */
+  --bar: 48px;
+  --ctl: 30px;
+  --row: 32px;
+  /* The space at the sides of the view and the pane. */
+  --gut: 16px;
+  --code: #0a0a0b;
+  --code2: #161719;
+  --code-ink: #e4e7ee;
+  --code-line: #2a2c31;
+  --code-mut: #939aa8;
+  --acc: #001489;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+pre,
+table,
+blockquote {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: 620;
+  text-wrap: balance;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+code {
+  font-size: 0.92em;
+}
+pre {
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 2;
+  scrollbar-width: thin;
+}
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+  border-radius: var(--s);
+}
+::selection {
+  background: var(--sun);
+  color: var(--blue);
+}
+pre ::selection {
+  background: #3a4356;
+  color: #fff;
+}
+[hidden] {
+  display: none !important;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Words that stand back, numbers that line up, one line that ends in an ellipsis. */
+.mut {
+  color: var(--mut);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Controls ------------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn > svg {
+  flex: none;
+}
+.btn:hover {
+  background: var(--wash);
+}
+.btn.sun {
+  background: var(--sun);
+  border-color: var(--sun);
+  color: var(--blue);
+  font-weight: 620;
+}
+.btn.sun:hover {
+  background: #ffd940;
+  border-color: #ffd940;
+}
+/* Without its box until it is pointed at: most of a toolbar. */
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.btn.ghost:hover,
+.btn.ghost[aria-expanded="true"] {
+  background: var(--wash);
+}
+.btn[aria-pressed="true"],
+.btn[data-on] {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  --mut: #dfe6ff;
+}
+.btn:disabled {
+  color: var(--mut);
+  opacity: 0.55;
+  cursor: default;
+}
+.icon {
+  flex: none;
+  width: var(--ctl);
+  height: var(--ctl);
+  display: grid;
+  place-items: center;
+  border-radius: var(--s);
+  color: var(--mut);
+}
+.icon:hover,
+.icon[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--wash);
+}
+.icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* One of a few: every choice in sight. */
+.seg {
+  flex: none;
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  overflow: hidden;
+}
+.seg > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--ctl) - 2px);
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--mut);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.seg > * + * {
+  border-left: 1px solid var(--line);
+}
+.seg svg {
+  flex: none;
+}
+.seg > :hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.seg > [aria-pressed="true"],
+.seg > [aria-checked="true"],
+.seg > [aria-current] {
+  background: var(--blue);
+  color: #fff;
+}
+.seg > :focus-visible {
+  outline-offset: -3px;
+}
+.input {
+  height: var(--ctl);
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  background: var(--bg);
+}
+.input:focus {
+  outline: 2px solid var(--acc);
+  outline-offset: -1px;
+}
+.input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  font-size: 11.5px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--mut);
+}
+
+/* Logos and marks ------------------------------------------------------------------------- */
+.logo {
+  flex: none;
+  display: inline-block;
+  object-fit: contain;
+}
+/* On blue, logos drawn in blue or black stand on white. */
+.tr[aria-current] .logo,
+.tr:has([aria-current="true"]) .logo,
+[aria-selected="true"] .logo,
+.seg > [aria-pressed="true"] .logo {
+  border-radius: 2px;
+  background: #fff;
+  outline: 2px solid #fff;
+}
+.nologo {
+  font-size: 13px;
+}
+.dmark {
+  flex: none;
+  display: block;
+}
+.dmark .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.dmark .none {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2;
+}
+.dmark .fill {
+  fill: var(--sun);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --ctl: 44px;
+    --row: 52px;
+    --gut: 14px;
+  }
+  .seg > * {
+    min-height: var(--ctl);
+  }
+  body {
+    font-size: 15px;
+  }
+  .btn,
+  .seg > * {
+    font-size: 14.5px;
+  }
+  /* Under 16px, iOS zooms the page to a box being typed in. */
+  input,
+  .input {
+    font-size: 16px;
+  }
+}
+/* A finger on a wider screen: a tablet. */
+@media (pointer: coarse) {
+  :root {
+    --ctl: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

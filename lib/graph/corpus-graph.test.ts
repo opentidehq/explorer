@@ -7,15 +7,7 @@ import {
   getDetectionChain,
   inEdges,
   outEdges,
-  stableCoord,
 } from "@/lib/graph/corpus-graph";
-import {
-  applyCircularLayout,
-  applyGraphTopology,
-  applyGridLayout,
-  applyTypeBandsLayout,
-  toGraphology,
-} from "@/lib/graph/graph-layout";
 import {
   DISTANT_ID,
   FOLLOW_UP_ID,
@@ -444,104 +436,5 @@ describe.skipIf(!corpusRun)("buildCorpusGraph on the library corpus", () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
-  });
-});
-
-describe("stableCoord", () => {
-  it("is deterministic, bounded, and independent across axes", () => {
-    const ids = Array.from(
-      { length: 400 },
-      (_, i) =>
-        `${i.toString(16).padStart(8, "0")}-4b61-4116-bd97-de54b02b197e`,
-    );
-    const xs = ids.map((id) => stableCoord(id, 0));
-    const ys = ids.map((id) => stableCoord(id, 1));
-    expect(stableCoord(ids[0]!, 0)).toBe(xs[0]);
-    for (const v of [...xs, ...ys]) {
-      expect(v).toBeGreaterThanOrEqual(-1);
-      expect(v).toBeLessThanOrEqual(1);
-    }
-    // Seeds on a line start ForceAtlas2 degenerate; x and y must not correlate.
-    const mean = (a: number[]) => a.reduce((sum, v) => sum + v, 0) / a.length;
-    const mx = mean(xs);
-    const my = mean(ys);
-    const cov = mean(xs.map((x, i) => (x - mx) * (ys[i]! - my)));
-    const sd = (a: number[], m: number) =>
-      Math.sqrt(mean(a.map((v) => (v - m) ** 2)));
-    expect(Math.abs(cov / (sd(xs, mx) * sd(ys, my)))).toBeLessThan(0.15);
-  });
-});
-
-describe("graph layout topologies", () => {
-  it("assigns coordinates for each topology preset", () => {
-    const graph = toGraphology(buildCorpusGraph(makeGraphFixtureBundle()));
-
-    for (const topology of [
-      "force",
-      "circular",
-      "type-bands",
-      "grid",
-    ] as const) {
-      applyGraphTopology(graph, topology);
-      graph.forEachNode((_, attrs) => {
-        expect(Number.isFinite(attrs.x)).toBe(true);
-        expect(Number.isFinite(attrs.y)).toBe(true);
-      });
-    }
-  });
-
-  it("places type bands on distinct horizontal rows", () => {
-    const graph = toGraphology(buildCorpusGraph(makeGraphFixtureBundle()));
-    applyTypeBandsLayout(graph);
-
-    const yByType = new Map<string, number>();
-    graph.forEachNode((_, attrs) => {
-      yByType.set(String(attrs.objectType), attrs.y as number);
-    });
-
-    const threatY = yByType.get("threat");
-    const objectiveY = yByType.get("objective");
-    const signalY = yByType.get("signal");
-    const ruleY = yByType.get("rule");
-
-    expect(threatY).toBeDefined();
-    expect(objectiveY).toBeDefined();
-    expect(signalY).toBeDefined();
-    expect(ruleY).toBeDefined();
-    expect(new Set([threatY, objectiveY, signalY, ruleY]).size).toBe(4);
-  });
-
-  it("places circular layout nodes on a ring", () => {
-    const graph = toGraphology(buildCorpusGraph(makeGraphFixtureBundle()));
-    applyCircularLayout(graph);
-
-    const radii = graph
-      .nodes()
-      .map((node) => {
-        const { x, y } = graph.getNodeAttributes(node);
-        return Math.hypot(x as number, y as number);
-      })
-      .filter((radius) => radius > 0);
-
-    expect(radii.length).toBeGreaterThan(0);
-    const first = radii[0]!;
-    for (const radius of radii) {
-      expect(radius).toBeCloseTo(first, 5);
-    }
-  });
-
-  it("places grid layout nodes on a lattice", () => {
-    const graph = toGraphology(buildCorpusGraph(makeGraphFixtureBundle()));
-    applyGridLayout(graph);
-
-    const xs = new Set<number>();
-    const ys = new Set<number>();
-    graph.forEachNode((_, attrs) => {
-      xs.add(attrs.x as number);
-      ys.add(attrs.y as number);
-    });
-
-    expect(xs.size).toBeGreaterThan(1);
-    expect(ys.size).toBeGreaterThan(1);
   });
 });

@@ -2,8 +2,8 @@
  * Every object of a corpus through the language server: opened in small batches, each
  * released once its findings are in (closed, unless the reader opened it meanwhile), so the
  * server's memory stays flat. Findings are kept by
- * object, with their field path, since the YAML the server reads is the explorer's own
- * re-serialisation, not the corpus file: its line numbers would point nowhere.
+ * object, with their field path and their line. The YAML the server reads is the explorer's
+ * own re-serialisation, as the File tab shows it: a line leads there, not into the corpus file.
  */
 import { idle } from "@/lib/explorer/idle";
 import { asRecord, emptyIndex } from "@/lib/opentide/json";
@@ -32,6 +32,8 @@ export interface CorpusFinding {
   message: string;
   /** Where in the object (`configurations.sentinel.query`), when the server says. */
   field: string | null;
+  /** One-based line of the File tab; absent in results an earlier explorer stored. */
+  line?: number;
 }
 
 /** What a run found, for one bundle. */
@@ -65,6 +67,7 @@ function corpusFinding(diagnostic: Diagnostic): CorpusFinding {
     severity: severityOf(diagnostic),
     message: diagnostic.message,
     field: fieldPath(diagnostic),
+    line: diagnostic.range.start.line + 1,
   };
 }
 
@@ -87,7 +90,12 @@ export async function checkCorpus(
     languageId: string;
     batchSize?: number;
     signal?: AbortSignal;
-    onProgress?: (done: number, total: number) => void;
+    /** After each batch, with every finding so far (the same object, still being filled). */
+    onProgress?: (
+      done: number,
+      total: number,
+      findings: Readonly<CorpusResult["findings"]>,
+    ) => void;
     wait?: () => Promise<void>;
   },
 ): Promise<CorpusResult> {
@@ -99,7 +107,7 @@ export async function checkCorpus(
     if (options.signal?.aborted) throw new CheckCancelled();
   };
   let done = 0;
-  options.onProgress?.(0, targets.length);
+  options.onProgress?.(0, targets.length, findings);
   for (let i = 0; i < targets.length; i += batchSize) {
     cancelled();
     await wait();
@@ -132,7 +140,7 @@ export async function checkCorpus(
     }
     if (lsp.failed) throw lsp.failed;
     done += batch.length;
-    options.onProgress?.(done, targets.length);
+    options.onProgress?.(done, targets.length, findings);
   }
   cancelled();
   return {
@@ -142,54 +150,6 @@ export async function checkCorpus(
     unchecked,
     findings,
   };
-}
-
-/** A code's findings across the corpus. */
-export interface CodeSummary {
-  code: string;
-  severity: Severity;
-  /** The objects with it, each with the fields it is on. */
-  objects: Array<{ uuid: string; fields: string[]; message: string }>;
-  count: number;
-}
-
-/** Findings grouped by code, most severe first, then the most frequent. */
-export function summariseByCode(result: CorpusResult): CodeSummary[] {
-  const codes = new Map<string, CodeSummary>();
-  for (const [uuid, found] of Object.entries(result.findings)) {
-    for (const finding of found) {
-      let summary = codes.get(finding.code);
-      if (!summary) {
-        summary = {
-          code: finding.code,
-          severity: finding.severity,
-          objects: [],
-          count: 0,
-        };
-        codes.set(finding.code, summary);
-      }
-      summary.severity = Math.min(
-        summary.severity,
-        finding.severity,
-      ) as Severity;
-      summary.count++;
-      // Objects come one after another, so this one is last if it is there at all.
-      let object = summary.objects.at(-1);
-      if (object?.uuid !== uuid) {
-        object = { uuid, fields: [], message: finding.message };
-        summary.objects.push(object);
-      }
-      if (finding.field && !object.fields.includes(finding.field)) {
-        object.fields.push(finding.field);
-      }
-    }
-  }
-  return [...codes.values()].toSorted(
-    (a, b) =>
-      a.severity - b.severity ||
-      b.count - a.count ||
-      a.code.localeCompare(b.code),
-  );
 }
 
 /** The objects with at least one finding of `severity` or worse. */

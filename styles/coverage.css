@@ -1,0 +1,686 @@
+/* Coverage: how far the threats get, by what, what next, and what is there. */
+.cvg-n {
+  position: relative;
+  z-index: 1;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+/* A number is a small target: its link reaches a little further. */
+.cvg-n::after {
+  content: "";
+  position: absolute;
+  inset: -7px -8px;
+}
+.cvg-n:hover {
+  text-decoration: underline;
+}
+.cvg-n:focus-visible {
+  outline-offset: 3px;
+}
+
+/* How far detection gets, in bars and squares ----------------------------------------------- */
+[data-standing="none"] {
+  background: #f4a49c;
+}
+[data-standing="objective"] {
+  background: #ffedaa;
+}
+[data-standing="partial"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--sun) 0 2px,
+    #ffedaa 2px 5px
+  );
+}
+[data-standing="rule"] {
+  background: var(--sun);
+}
+[data-standing="production"] {
+  background: #001489;
+}
+.cvg-bar {
+  display: block;
+  height: 14px;
+}
+.cvg-bar > span {
+  display: flex;
+  gap: 1px;
+  height: 100%;
+}
+.cvg-bar i {
+  flex: 1 1 0;
+  /* One of a thousand can still be seen. */
+  min-width: 3px;
+}
+.cvg-bar i:last-child {
+  border-radius: 0 3px 3px 0;
+}
+.cvg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.cvg-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cvg-legend i,
+.cvg-partly > i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(0 20 137 / 0.3);
+}
+
+/* From a known threat to a rule in production ------------------------------------------------ */
+.cvg-top {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px 40px;
+  padding: 12px var(--gut) 12px;
+  border-bottom: 1px solid var(--line);
+}
+.cvg-path > li {
+  display: grid;
+  grid-template-columns: 176px 44px minmax(60px, 1fr) minmax(130px, 230px);
+  align-items: center;
+  column-gap: 12px;
+  height: 26px;
+}
+.cvg-path > li > :first-child {
+  white-space: nowrap;
+}
+.cvg-path b {
+  text-align: right;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.cvg-stops {
+  font-size: 13px;
+  color: var(--redt);
+  white-space: nowrap;
+}
+.cvg-path + .cvg-legend {
+  margin: 6px 0 0 244px;
+}
+.cvg-top h2:not(.vh) {
+  height: 26px;
+  line-height: 26px;
+}
+.cvg-loose > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  height: 26px;
+  align-items: center;
+  border-top: 1px solid var(--hair);
+}
+.cvg-loose .num {
+  color: var(--mut);
+}
+.cvg-loose b {
+  color: var(--ink);
+}
+
+/* What the table shows ----------------------------------------------------------------------- */
+.cvg-by {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px var(--gut);
+  border-bottom: 1px solid var(--line);
+}
+.cvg-dims {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cvg-dims [aria-pressed="true"] {
+  --mut: #dfe6ff;
+}
+.cvg-across {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+.cvg-across select {
+  color: var(--ink);
+}
+.cvg-note {
+  font-size: 13px;
+  color: var(--mut);
+}
+.cvg-note:empty {
+  display: none;
+}
+.cvg .table-head {
+  white-space: nowrap;
+}
+.cvg-cross .table-head {
+  white-space: normal;
+}
+.cvg-table {
+  display: contents;
+}
+.cvg-table .td {
+  color: var(--ink);
+}
+.cvg-rows {
+  --cols: minmax(150px, 260px) 64px minmax(180px, 1fr) 90px 112px 130px 90px;
+}
+.cvg-rows .td-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+}
+.cvg-rows .table-head .td-share {
+  display: block;
+}
+.tr[aria-current] :is(.cvg-bar i, .cvg-points i) {
+  box-shadow: inset 0 0 0 1px #fff;
+}
+.cvg-share {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* The names of what a click opens, over the row's own link. */
+.cvg-partly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 10px;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.cvg-fold {
+  flex: none;
+  width: 16px;
+  height: 20px;
+}
+.cvg-fold + .cover {
+  margin-left: -4px;
+}
+.cvg-fold button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+  border-radius: var(--s);
+}
+.cvg-fold svg {
+  width: 14px;
+  height: 14px;
+}
+.cvg-fold button:hover {
+  background: var(--line);
+}
+
+/* Two dimensions ----------------------------------------------------------------------------- */
+.cvg-cross .table {
+  min-width: var(--wide);
+}
+.cvg-cross :is(.table-head, .tr) {
+  column-gap: 2px;
+}
+.cvg-cross .table-head {
+  height: 40px;
+  align-items: end;
+  padding-bottom: 4px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+.cvg-cross .table-head > :not(.td-name, .num) {
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  hyphens: auto;
+}
+.cvg-cross :is(.td-name, .table-head .td-name) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  height: 100%;
+  margin-left: calc(-1 * var(--gut));
+  padding-left: var(--gut);
+  background: var(--bg);
+}
+.cvg-cross .table-head .td-name {
+  align-items: end;
+}
+.cvg-cross .tr:hover .td-name {
+  background: var(--wash);
+}
+.cvg-cross .tr[aria-current] .td-name {
+  background: var(--blue);
+}
+.cvg-cross .td-threats {
+  padding-right: 10px;
+}
+.cvg-cross .td {
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.cvg-cross .td-name {
+  display: flex;
+}
+.cvg-cross .table-head [class^="td-x"] {
+  align-self: end;
+}
+.cvg-cell {
+  position: relative;
+  display: block;
+  height: calc(100% - 2px);
+  align-content: center;
+  text-align: center;
+  text-decoration: none;
+  font-size: 13px;
+  color: #001489;
+  background: #fdeceb;
+  border-radius: 3px;
+}
+.cvg-cell[data-heat="0"] {
+  background: #ffedaa;
+}
+.cvg-cell[data-heat="2"] {
+  background: #fbd3ce;
+}
+.cvg-cell[data-heat="3"] {
+  background: #f4a49c;
+}
+.cvg-cell[data-heat="4"] {
+  background: #ee8177;
+}
+.cvg-cell:hover {
+  outline: 1px solid var(--ink);
+}
+.cvg-cell:focus-visible {
+  outline-offset: -2px;
+}
+.cvg-cell > i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--sun);
+}
+.cvg-cell b {
+  font-weight: 640;
+}
+.vis-cell {
+  display: grid;
+  place-items: center;
+  height: calc(100% - 2px);
+  border-radius: 3px;
+  color: #001489;
+}
+.vis-cell[data-by="rules"],
+.cvg-legend [data-by="rules"] {
+  background: var(--sun);
+}
+.vis-cell[data-by="signals"],
+.cvg-legend [data-by="signals"] {
+  background: #ffedaa;
+}
+.vis-cell .cvg-n::after {
+  inset: -6px -28px;
+}
+
+/* What next ---------------------------------------------------------------------------------- */
+.cvg-factors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13.5px;
+}
+.cvg-factors > .mut {
+  margin-right: 4px;
+}
+.cvg-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl);
+  padding: 0 8px;
+  border-radius: var(--s);
+  color: var(--mut);
+}
+.cvg-switch:hover {
+  background: var(--wash);
+}
+.cvg-switch > span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.cvg-switch[aria-pressed="true"] {
+  color: var(--ink);
+}
+.cvg-switch[aria-pressed="true"] > span {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+.cvg-next {
+  --cols: 34px minmax(200px, 1fr) 50px 138px 118px 100px 122px 122px;
+}
+.cvg-next .td-score {
+  color: var(--ink);
+  font-size: 14px;
+}
+.cvg-factor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+/* One width for a column's values, so its bars have one scale. */
+.td-criticality > .cvg-factor {
+  grid-template-columns: minmax(0, 1fr) 70px;
+}
+:is(.td-chain, .td-actors, .td-techniques) > .cvg-factor {
+  grid-template-columns: minmax(0, 1fr) 26px;
+}
+.td-data > .cvg-factor {
+  grid-template-columns: minmax(0, 1fr) 62px;
+}
+.cvg-factor[data-off] {
+  color: var(--faint);
+}
+.cvg-factor[data-off] .cvg-points i {
+  background: var(--line);
+}
+.cvg-points {
+  height: 8px;
+  background: var(--wash);
+}
+.cvg-points i {
+  display: block;
+  height: 100%;
+  background: #5a71dd;
+  border-radius: 0 2px 2px 0;
+}
+
+/* What we have ------------------------------------------------------------------------------- */
+.cvg-quality {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+.cvg-checks {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.cvg-checks > a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  align-items: baseline;
+  padding: 8px var(--gut);
+  border-bottom: 1px solid var(--hair);
+  text-decoration: none;
+}
+.cvg-checks b {
+  color: var(--ink);
+}
+.cvg-checks > a:hover {
+  background: var(--wash);
+}
+.cvg-checks > a:focus-visible {
+  outline-offset: -2px;
+}
+.cvg-checks > a[aria-current] {
+  background: var(--blue);
+  color: #fff;
+  --ink: #fff;
+  --mut: #dfe6ff;
+  --acc: var(--sun);
+}
+.cvg-checks > a > i {
+  grid-column: 1 / -1;
+  height: 4px;
+  background: var(--wash);
+}
+.cvg-checks > a[aria-current] > i {
+  background: #3346b5;
+}
+.cvg-checks > a > i > i {
+  display: block;
+  height: 100%;
+  background: var(--sky);
+}
+.cvg-answer {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cvg-answer > .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sky) transparent;
+}
+.cvg-why {
+  flex: none;
+  padding: 8px var(--gut);
+  border-bottom: 1px solid var(--line);
+}
+.cvg-found {
+  --cols: minmax(0, 1fr);
+}
+.cvg-detailed {
+  --cols: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.cvg-detailed .td-detail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Whether the data is there -------------------------------------------------------------------- */
+.cvg-data {
+  vertical-align: middle;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.cvg-state {
+  vertical-align: middle;
+}
+.cvg-state-wide {
+  flex: none;
+  width: 96px;
+}
+.cvg-statuses {
+  display: flex;
+  gap: 4px 20px;
+}
+.cvg-data > span,
+.cvg-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cvg-data i,
+.cvg-square {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+}
+:is(.cvg-data > [data-state="ready"] > i, .cvg-square[data-state="ready"]) {
+  background: var(--ink);
+}
+:is(.cvg-data > [data-state="partial"] > i, .cvg-square[data-state="partial"]) {
+  background: linear-gradient(90deg, var(--ink) 50%, transparent 50%);
+}
+:is(.cvg-data > [data-state="missing"] > i, .cvg-square[data-state="missing"]) {
+  border-color: var(--red);
+}
+:is(.cvg-data > [data-state="unknown"] > i, .cvg-square[data-state="unknown"]) {
+  border-style: dotted;
+}
+.cvg-list-tools {
+  margin-top: 0;
+}
+
+/* Beside the pane, and on smaller windows ------------------------------------------------------ */
+@container view (max-width: 1100px) {
+  .cvg-rows {
+    --cols: minmax(140px, 220px) 58px minmax(120px, 1fr) 84px 108px 118px 82px;
+  }
+  .cvg-top {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    column-gap: 24px;
+  }
+  .cvg-path > li {
+    grid-template-columns: 160px 36px minmax(40px, 1fr) minmax(110px, auto);
+  }
+  .cvg-path + .cvg-legend {
+    margin-left: 0;
+  }
+  .cvg-next {
+    --cols: 34px minmax(180px, 1fr) 50px 96px 104px 60px 104px 92px;
+  }
+  .cvg-next .cvg-points {
+    display: none;
+  }
+  .cvg-factor {
+    display: block;
+  }
+}
+@container view (max-width: 820px) {
+  .cvg-loose {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 24px;
+  }
+  .cvg-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cvg-rows {
+    --cols: minmax(110px, 1fr) 54px minmax(90px, 1.2fr) 118px 84px;
+  }
+  .cvg-rows :is(.td-production, .td-rule) {
+    display: none;
+  }
+  .cvg-rows .cvg-partly {
+    display: none;
+  }
+  .cvg-quality {
+    display: flex;
+    flex-direction: column;
+  }
+  .cvg-checks {
+    flex: 0 1 auto;
+    max-height: 45%;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cvg-checks > a {
+    padding-block: 5px;
+  }
+  .cvg-answer {
+    flex: 1;
+  }
+  .cvg-next {
+    --cols: 30px minmax(0, 1fr) 60px 80px 112px;
+  }
+  .cvg-next :is(.td-actors, .td-techniques, .td-data) {
+    display: none;
+  }
+}
+/* Too narrow for a table that scrolls under the path: the view scrolls as one. Not for the
+   lists of objects, which draw only the rows in sight and need a height for it. */
+@container view (max-width: 640px) {
+  .cvg.fill:has(.cvg-top) {
+    height: auto;
+    min-height: 100%;
+  }
+  .cvg-rows.scroll {
+    flex: none;
+    overflow: visible;
+  }
+  .cvg-cross {
+    max-height: 80dvh;
+  }
+  .cvg .table-head {
+    position: static;
+  }
+  .cvg-checks {
+    max-height: 38%;
+  }
+  .cvg-rows {
+    --cols: minmax(90px, 1.2fr) 52px minmax(70px, 0.8fr) 84px;
+  }
+  .cvg-rows .td-objective {
+    display: none;
+  }
+  .cvg-next {
+    --cols: 26px minmax(0, 1fr) 60px 74px;
+  }
+  .cvg-next .td-chain {
+    display: none;
+  }
+  .cvg-detailed {
+    --cols: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+@container view (max-width: 560px) {
+  .cvg-factors {
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cvg-factors > * {
+    flex: none;
+  }
+}
+@container view (max-width: 500px) {
+  .cvg-path > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    padding: 5px 0;
+    row-gap: 3px;
+  }
+  .cvg-path .cvg-bar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .cvg-path .cvg-stops {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .cvg-loose {
+    display: block;
+  }
+  .cvg-loose > li {
+    height: 36px;
+  }
+}

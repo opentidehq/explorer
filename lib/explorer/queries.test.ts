@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { huntSearches, platformQueries } from "./queries";
+import {
+  huntSearches,
+  platformQueries,
+  platformSettings,
+  queryLanguage,
+} from "./queries";
 
 const found = (platform: string, block: unknown) =>
   platformQueries({ configurations: { [platform]: block } }, platform).map(
@@ -77,5 +82,48 @@ describe("huntSearches", () => {
       },
     ]);
     expect(huntSearches({ response: "call" })).toEqual([]);
+  });
+});
+
+describe("queryLanguage", () => {
+  const language = (platform: string, block: Record<string, unknown>) => {
+    const body = { configurations: { [platform]: block } };
+    return queryLanguage(body, platform, platformQueries(body, platform)[0]!);
+  };
+
+  it("names what a platform's queries are written in", () => {
+    expect(language("sentinel", { query: "T" })).toBe("KQL");
+    expect(language("elastic", { query: "x", language: "eql" })).toBe("EQL");
+    expect(language("elastic", { query: "x" })).toBeNull();
+    expect(language("harfanglab", { yara: { signature: "rule x" } })).toBe(
+      "YARA",
+    );
+    expect(language("a plugin", { query: "x" })).toBeNull();
+  });
+});
+
+describe("platformSettings", () => {
+  it("keeps everything but the status and the queries", () => {
+    const body = {
+      configurations: {
+        datadog: {
+          status: "STAGING",
+          queries: [{ name: "a", query: "service:x" }, { query: "y" }],
+          options: { window: "5m" },
+        },
+      },
+    };
+    expect(
+      platformSettings(body, "datadog").map(({ path, values }) => [
+        path,
+        values,
+      ]),
+    ).toEqual([
+      ["queries", ["name: a"]],
+      ["options.window", ["5m"]],
+    ]);
+    // The body itself is not changed.
+    expect(body.configurations.datadog.queries[0]!.query).toBe("service:x");
+    expect(platformSettings({}, "datadog")).toEqual([]);
   });
 });

@@ -12,11 +12,10 @@ import type { ExplorerBundle, ObjectType } from "@/lib/opentide/types";
  * The corpus as a graph: one node per object, detection edges down the ontology
  * (threat → objective → signal → rule) and chaining edges between threats.
  *
- * Plain data with adjacency indexes, so every view can traverse it without loading the
- * WebGL stack; the graph view turns it into a graphology instance (see graph-layout.ts).
+ * Plain data with adjacency indexes, so every view can traverse it.
  */
 
-export type GraphEdgeKind = "detection" | "chaining" | "vocab";
+export type GraphEdgeKind = "detection" | "chaining";
 
 export interface CorpusEdge {
   id: string;
@@ -32,7 +31,6 @@ export interface CorpusNode {
   id: string;
   label: string;
   type: ObjectType;
-  size: number;
 }
 
 export interface CorpusGraph {
@@ -43,36 +41,6 @@ export interface CorpusGraph {
   outgoing: Map<string, CorpusEdge[]>;
   /** Edges arriving at each node. */
   incoming: Map<string, CorpusEdge[]>;
-}
-
-const NODE_SIZE: Record<ObjectType, number> = {
-  threat: 7,
-  objective: 11,
-  signal: 7.5,
-  rule: 9,
-};
-
-/** FNV-1a with a murmur3 finaliser: well-mixed 32 bits per (text, seed). */
-function hash32(text: string, seed: number): number {
-  let h = (2166136261 ^ seed) >>> 0;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-
-/**
- * Deterministic pseudo-random coordinate in [-1, 1] for an id. Each axis hashes with its own
- * seed, so x and y are independent: seeds on a line would start a force layout degenerate.
- */
-export function stableCoord(id: string, axis: number): number {
-  return (hash32(id, Math.imul(axis + 1, 0x9e3779b9)) / 0xffffffff) * 2 - 1;
 }
 
 function shortenRelation(relation: string): string {
@@ -102,7 +70,7 @@ export function buildCorpusGraph(
 ): CorpusGraph {
   const nodes = new Map<string, CorpusNode>();
   for (const { uuid, name, type } of bundle.summaries) {
-    nodes.set(uuid, { id: uuid, label: name, type, size: NODE_SIZE[type] });
+    nodes.set(uuid, { id: uuid, label: name, type });
   }
 
   const edges = new Map<string, CorpusEdge>();

@@ -260,6 +260,22 @@ function techniqueMeta(index: VocabIndex, techniqueId: string): TechniqueMeta {
   };
 }
 
+/** The tactics of a technique, as ATT&CK names them, in its matrix's order. */
+export function techniqueTactics(
+  index: VocabIndex,
+  techniqueId: string,
+): string[] {
+  const { tactics, matrix } = techniqueMeta(index, techniqueId);
+  return sortTactics(new Set(tactics), matrix).flatMap((tactic) =>
+    tactic === UNCATEGORIZED ? [] : formatTacticLabel(tactic),
+  );
+}
+
+/** Every tactic in the order an attack goes through them, Enterprise's first. */
+export const TACTIC_NAMES: readonly string[] = [
+  ...new Set(ATTACK_MATRIX_KINDS.flatMap((m) => TACTIC_ORDER_BY_MATRIX[m])),
+].map((tactic) => formatTacticLabel(tactic));
+
 /**
  * Resolved techniques per context and object. Contexts are snapshots of an immutable bundle,
  * so the search index, every matrix and the inspector share one resolution per object.

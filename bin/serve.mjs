@@ -167,9 +167,9 @@ export function resolveRequest(root, pathname) {
 const IMMUTABLE = /[\\/]_next[\\/]static[\\/]/;
 
 /**
- * Stream `file` with its content type. The browser asks again each time whether it changed
- * (a rebuild replaces files in place) and gets 304 when it has not. A file that cannot be read (removed by a rebuild,
- * or unreadable) answers 500 instead of taking the server down.
+ * Send `file` with its content type. The browser asks again each time whether it changed
+ * (a rebuild replaces files in place) and gets 304 when it has not. A file that cannot be read
+ * answers 500 instead of taking the server down.
  * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  * @param {number} status
@@ -177,8 +177,11 @@ const IMMUTABLE = /[\\/]_next[\\/]static[\\/]/;
  */
 function sendFile(req, res, status, file) {
   let stat;
+  let body;
   try {
+    // Read whole, so that a build that replaces it meanwhile cannot make the length wrong.
     stat = fs.statSync(file);
+    body = fs.readFileSync(file);
   } catch {
     res
       .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
@@ -204,25 +207,10 @@ function sendFile(req, res, status, file) {
   const headers = {
     ...caching,
     "Content-Type": type,
-    "Content-Length": stat.size,
+    "Content-Length": body.length,
     "X-Content-Type-Options": "nosniff",
   };
-  if (req.method === "HEAD") {
-    res.writeHead(status, headers).end();
-    return;
-  }
-  const stream = fs.createReadStream(file);
-  stream.once("open", () => {
-    res.writeHead(status, headers);
-    stream.pipe(res);
-  });
-  stream.once("error", () => {
-    if (res.headersSent) res.destroy();
-    else
-      res
-        .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
-        .end("Unreadable file");
-  });
+  res.writeHead(status, headers).end(req.method === "HEAD" ? undefined : body);
 }
 
 const LOOPBACK = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i;

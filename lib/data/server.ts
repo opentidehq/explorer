@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { normalizeExplorerBundle } from "@/lib/data/catalog";
-import { TYPE_PLURALS } from "@/lib/graph/type-icons";
+import { TYPE_PLURALS } from "@/lib/opentide/type-names";
 import { enrichBundle } from "@/lib/opentide/enrich-bundle";
 import { extractObjectDescription } from "@/lib/opentide/object-description";
 import { VISIBILITY_FILE } from "@/lib/opentide/visibility";

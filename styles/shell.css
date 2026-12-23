@@ -1,0 +1,947 @@
+/*
+ * The frame, and the classes every view and the pane are built from. The window never
+ * scrolls: `.view` and `.pane` do, each by itself, and both are size containers of those
+ * names, so lay out with `@container view (…)` and `@container pane (…)`, not the screen.
+ *
+ *   .toolbar            a view's controls, on top of it while it scrolls; one or more
+ *     .toolbar-row      a row of them (40px); `.spacer` pushes what follows to the right
+ *     .tabs             the few lists of a view: links or buttons, `aria-current` or
+ *                       `aria-selected` on the one shown, a count in <span class="n">
+ *   .fill > .scroll     instead of a toolbar that sticks: a view (or pane) whose toolbar
+ *                       stands still and whose `.scroll` part is what scrolls
+ *   .pane-head          the pane's own toolbar: a title that is cut short, `.spacer`, tools
+ *   .table              rows under a head; the columns are `--cols` (grid-template-columns)
+ *     .table-head       the names of the columns, sticky; a button in it sorts
+ *     .group            a heading between rows, sticky under the head; its count in `.n`
+ *     .tr               a row (--row high) of `.td`s, the main one `.td.main`; a link inside with `.cover` makes
+ *                       all of it click; `aria-current` (or a child with it) = open in the
+ *                       pane, drawn white on blue
+ *   .menu               a floating list under a button: use `<Popover>` (shell/popover.tsx),
+ *                       which places it, moves the focus and closes it
+ *     .menu-item        a link, button or option: `.n` a count, `.note` a remark, both right
+ *     .menu-head        a small heading; `.menu-line` a rule between parts
+ *   .chip               a short value that links or filters; `.x` its remove button
+ *   .empty              nothing to show here: a sentence and what to do about it
+ *   .notice             the whole view has one thing to say (an error, a page not found)
+ *
+ * From base.css: .btn (.sun, .ghost; `aria-pressed`), .icon, .seg, .input, kbd, .mut, .num
+ * (figures that line up), .cut (one line, then an ellipsis), .vh. Marks of how far detection
+ * gets: `<DetectionMark>` (components/detection-mark.tsx).
+ */
+.app {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: clip;
+}
+.window {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.window[data-open] {
+  grid-template-columns: minmax(0, 1fr) clamp(
+      400px,
+      var(--pane, 58%),
+      calc(100% - 340px)
+    );
+}
+.view,
+.pane {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  outline: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sky) transparent;
+}
+.view {
+  container: view / inline-size;
+}
+/* The pane and the line that resizes it, both placed by the window. */
+.details {
+  display: contents;
+}
+.pane {
+  container: pane / inline-size;
+  border-left: 1px solid var(--line);
+}
+/* Wider than the line it stands on, so it can be caught. */
+.splitter {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  bottom: 0;
+  right: clamp(400px, var(--pane, 58%), calc(100% - 340px));
+  width: 9px;
+  margin-right: -5px;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: 0;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+}
+.splitter:hover::after,
+.splitter:focus-visible::after,
+.splitter[data-drag]::after {
+  background: var(--blue);
+}
+.splitter:focus-visible {
+  outline: 0;
+}
+.window[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  background: var(--sun);
+  color: var(--blue);
+  padding: 10px 16px;
+  border-radius: var(--k);
+  z-index: 90;
+}
+.skip:focus {
+  top: 6px;
+}
+
+/* The bar --------------------------------------------------------------------------------- */
+.bar {
+  position: relative;
+  z-index: 50;
+  height: var(--bar);
+  padding: 0 var(--gut);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--blue);
+  color: #fff;
+  --acc: #fff;
+}
+.brand {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -4px;
+}
+.brand svg {
+  width: 26px;
+  height: 26px;
+}
+.brand .disc {
+  fill: #fff;
+}
+.brand .waves {
+  fill: var(--blue);
+}
+.library-button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 8px 0 6px;
+  border-radius: var(--s);
+  font-size: 14.5px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.library-button .cut {
+  max-width: 15em;
+}
+.library-button:hover,
+.library-button[aria-expanded="true"] {
+  background: var(--lift);
+}
+.views {
+  display: flex;
+  align-self: stretch;
+  margin-left: 12px;
+}
+.views a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 11px;
+  font-size: 14px;
+  color: #dfe6ff;
+  text-decoration: none;
+}
+.views a:hover {
+  color: #fff;
+}
+.views a[aria-current] {
+  color: #fff;
+  font-weight: 620;
+}
+.views a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 11px 0;
+  height: 3px;
+  background: var(--sun);
+}
+.views a:focus-visible {
+  outline-offset: -4px;
+}
+.find {
+  position: relative;
+  flex: 1 1 auto;
+  max-width: 620px;
+  margin-left: auto;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border-radius: var(--s);
+  background: #fff;
+  color: var(--mut);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.find > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.find > kbd {
+  flex: none;
+  margin-left: auto;
+}
+.find input {
+  flex: 1;
+  align-self: stretch;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #001489;
+}
+.find input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+.find input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+.find:focus-within {
+  outline: 2px solid var(--sun);
+  outline-offset: 0;
+}
+.find-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--s);
+  --acc: #001489;
+}
+.find-clear:hover {
+  background: var(--wash);
+}
+.find .find-menu {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  width: auto;
+  max-width: none;
+  max-height: calc(100dvh - 64px);
+}
+.find-menu code {
+  flex: none;
+  margin-right: -4px;
+  color: var(--mut);
+}
+.find-menu b {
+  flex: none;
+  max-width: 70%;
+  font-weight: 560;
+}
+.find-says {
+  color: var(--mut);
+}
+
+/* On a phone the views are a row of tabs under the thumb. ----------------------------------- */
+.tabbar {
+  display: none;
+}
+
+/* What a view is made of ------------------------------------------------------------------ */
+.fill {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.fill > .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sky) transparent;
+}
+.toolbar {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 var(--gut);
+}
+.toolbar-row + .toolbar-row {
+  border-top: 1px solid var(--line);
+}
+.spacer {
+  flex: 1;
+}
+.tabs {
+  /* Where its links are measured from. */
+  position: relative;
+  flex: 0 1 auto;
+  align-self: stretch;
+  display: flex;
+  margin-left: -10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs > * {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  color: var(--mut);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs > :hover {
+  color: var(--ink);
+}
+.tabs > [aria-current],
+.tabs > [aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 620;
+}
+.tabs > [aria-current]::after,
+.tabs > [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  height: 3px;
+  background: var(--sun);
+}
+.tabs > :focus-visible {
+  outline-offset: -4px;
+}
+.n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  color: var(--mut);
+}
+.pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 8px 0 var(--gut);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Rows ------------------------------------------------------------------------------------ */
+/* Names of columns stick to the top of what scrolls, not to the group of rows they are in. */
+[role="rowgroup"]:has(> .table-head) {
+  display: contents;
+}
+.table-head,
+.tr {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  column-gap: 14px;
+  padding: 0 var(--gut);
+}
+.table-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 28px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.table-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 24px;
+}
+.table-head button:hover,
+.table-head [aria-sort]:not([aria-sort="none"]) {
+  color: var(--ink);
+}
+.group {
+  position: sticky;
+  top: 28px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 var(--gut);
+  background: var(--wash);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 620;
+}
+.tr {
+  position: relative;
+  height: var(--row);
+  border-bottom: 1px solid var(--hair);
+}
+.tr:hover {
+  background: var(--wash);
+}
+.td {
+  font-size: 13px;
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td.main {
+  font-size: 14px;
+  color: var(--ink);
+}
+.cover {
+  color: inherit;
+  text-decoration: none;
+}
+.cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cover:focus-visible {
+  outline: 0;
+}
+.cover:focus-visible:not([aria-current="true"])::before {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+.tr[aria-current],
+.tr:has([aria-current="true"]) {
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue);
+  --ink: #fff;
+  --mut: #dfe6ff;
+  --acc: var(--sun);
+  --red: var(--redb);
+}
+
+/* Menus ----------------------------------------------------------------------------------- */
+.menu {
+  position: fixed;
+  inset: auto;
+  z-index: 80;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(420px, 100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--sky);
+  border-radius: var(--k);
+  font-size: 13.5px;
+  --acc: #001489;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--ctl);
+  padding: 4px 10px;
+  border-radius: var(--s);
+  text-decoration: none;
+  cursor: pointer;
+}
+.menu-item:hover,
+.menu-item:focus-visible,
+.menu-item[data-active] {
+  background: var(--wash);
+}
+.menu-item:focus-visible {
+  outline-offset: -2px;
+}
+.menu-item > .n,
+.menu-item > .note,
+.menu-item > kbd {
+  flex: none;
+  margin-left: auto;
+  padding-left: 14px;
+  white-space: nowrap;
+}
+.menu-item > .note {
+  color: var(--mut);
+}
+.menu-item > kbd {
+  padding: 0 5px;
+}
+.menu-head {
+  padding: 8px 10px 3px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mut);
+}
+.menu-line {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+  border: 0;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  font-size: 13px;
+  text-decoration: none;
+}
+a.chip:hover,
+button.chip:hover {
+  background: var(--wash);
+}
+.chip .x {
+  margin-right: -6px;
+}
+
+/* Nothing here, or one thing to say ------------------------------------------------------- */
+.empty {
+  padding: 32px var(--gut);
+  color: var(--mut);
+}
+.empty > * + * {
+  margin-top: 12px;
+}
+.empty-actions,
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notice {
+  max-width: 44em;
+  padding: clamp(24px, 9vh, 96px) var(--gut);
+}
+.notice h1 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.notice p {
+  margin: 8px 0 18px;
+}
+
+/* Over the window: the palette, the shortcuts, both native dialogs ------------------------- */
+dialog {
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--bg);
+  max-width: none;
+  max-height: none;
+}
+dialog::backdrop {
+  background: rgb(0 20 137 / 0.5);
+}
+.pal {
+  position: fixed;
+  inset: 8px 0 auto;
+  margin: 0 auto;
+  width: min(680px, 100% - 16px);
+  max-height: min(620px, 100dvh - 16px);
+  border-radius: var(--k);
+  overflow: hidden;
+}
+.pal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.pal-box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--mut);
+}
+.pal input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  height: 48px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.pal input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+.pal-list {
+  overflow-y: auto;
+  padding: 4px;
+}
+.pal-list a,
+.pal-list button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: var(--s);
+  text-decoration: none;
+}
+.pal-list .note {
+  margin-left: auto;
+  flex: none;
+  padding-left: 14px;
+  font-size: 13px;
+  color: var(--mut);
+}
+.pal-list [aria-selected="true"] {
+  background: var(--blue);
+  color: #fff;
+  --mut: #dfe6ff;
+  --red: var(--redb);
+}
+.pal-lead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  color: var(--mut);
+}
+.pal-lead svg {
+  width: 15px;
+  height: 15px;
+}
+.pal-close {
+  display: none;
+}
+.pal-none {
+  padding: 14px 10px;
+  color: var(--mut);
+}
+.pal-foot {
+  flex: none;
+  display: flex;
+  gap: 16px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.keys {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, 100% - 16px);
+  height: fit-content;
+  max-height: calc(100dvh - 16px);
+  padding: 16px 20px 20px;
+  overflow: auto;
+  border-radius: var(--k);
+}
+.keys h2 {
+  font-size: 16px;
+}
+.keys-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.keys dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.keys dd {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+/* Before the library has loaded ------------------------------------------------------------ */
+.opening {
+  min-height: 100dvh;
+}
+.opening-body {
+  padding: 24px var(--gut);
+}
+.opening h1 {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.opening p {
+  max-width: 60em;
+  margin-top: 8px;
+}
+.opening .btn {
+  margin-top: 14px;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  translate: -50% 0;
+  background: var(--sun);
+  color: var(--blue);
+  font-weight: 620;
+  padding: 8px 14px;
+  border-radius: var(--s);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 95;
+  animation: toast 2.2s var(--out);
+}
+@keyframes toast {
+  0% {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+  8%,
+  86% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+}
+
+/* Too narrow for two: the pane covers the view, which keeps its place under it. ------------- */
+@media (max-width: 900px) {
+  .window[data-open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .window[data-open] > .view {
+    visibility: hidden;
+  }
+  .window[data-open] :is(.view, .pane) {
+    grid-area: 1 / 1;
+  }
+  .splitter {
+    display: none;
+  }
+  .pane {
+    border-left: 0;
+  }
+  .library-button .cut {
+    max-width: 9em;
+  }
+}
+/* The six views come first: the name of the library is in its menu. */
+@media (min-width: 641px) and (max-width: 800px) {
+  .library-button .cut {
+    display: none;
+  }
+  .views {
+    margin-left: 0;
+  }
+  .views a {
+    flex: none;
+    padding: 0 9px;
+  }
+  .views a[aria-current]::after {
+    inset-inline: 9px;
+  }
+}
+@media (max-width: 640px) {
+  .bar {
+    gap: 6px;
+  }
+  .views {
+    display: none;
+  }
+  .library-button {
+    order: 1;
+    width: 40px;
+    height: 44px;
+    margin-right: -8px;
+    padding: 0;
+    justify-content: center;
+  }
+  .library-button .cut {
+    display: none;
+  }
+  .find {
+    height: 44px;
+    max-width: none;
+  }
+  .find > kbd {
+    display: none;
+  }
+  .find .find-menu {
+    position: fixed;
+    inset: calc(var(--bar) + 2px) 6px auto !important;
+    width: auto;
+    border-width: 1px;
+    border-radius: var(--k);
+  }
+  .tabbar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--bg);
+  }
+  .tabbar a {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    font-size: 13.5px;
+    color: var(--mut);
+    text-decoration: none;
+  }
+  .tabbar a[aria-current] {
+    color: var(--ink);
+    font-weight: 620;
+  }
+  .tabbar a[aria-current]::before {
+    content: "";
+    position: absolute;
+    inset: -1px 14px auto;
+    height: 3px;
+    background: var(--sun);
+  }
+  .toolbar-row {
+    min-height: 44px;
+  }
+  .group {
+    height: 44px;
+  }
+  .pane-head {
+    min-height: 48px;
+  }
+  /* A sheet at the bottom of the screen, in reach. */
+  .menu {
+    inset: auto 0 0 !important;
+    width: 100% !important;
+    max-width: none;
+    max-height: 75dvh !important;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--r) var(--r) 0 0;
+    font-size: 15px;
+  }
+  .pal-list a,
+  .pal-list button {
+    min-height: 44px;
+  }
+  .pal-foot {
+    display: none;
+  }
+  .pal {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+  .pal-close {
+    display: inline-flex;
+    margin-right: -10px;
+  }
+  .toast {
+    bottom: 72px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still, not gone: it has no entrance and leaves on its own. */
+  .toast {
+    animation: toast-still 2.2s steps(1) !important;
+  }
+}
+@keyframes toast-still {
+  0%,
+  90% {
+    opacity: 1;
+  }
+}
+
+/*
+ * Small marks and lines of text take a click a little outside themselves: 24px for a mouse,
+ * 44px for a finger. The rows they stand in are as high, so none reaches into another.
+ */
+:is(.cov-toggle, .ob-row-line > a, .ob-techniques a, .gr-start a) {
+  position: relative;
+}
+:is(.cov-toggle, .ob-row-line > a, .ob-techniques a, .gr-start a)::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.cov-toggle::after {
+  inset: -4px -5px;
+}
+@media (max-width: 640px), (pointer: coarse) {
+  :is(.brand, .find-clear, .chip .x, .table-head button) {
+    position: relative;
+  }
+  :is(.brand, .find-clear, .chip .x, .table-head button)::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  .table-head button::after {
+    inset: -10px 0;
+  }
+  .brand::after {
+    inset: -6px;
+  }
+  :is(.ob-row-line > a, .ob-techniques a, .gr-start a)::after {
+    inset: -11px 0;
+  }
+  .cov-toggle::after {
+    inset: -12px -8px;
+  }
+  .cov-strip {
+    line-height: 1.8;
+  }
+  .gr-start li {
+    min-height: 44px;
+  }
+}

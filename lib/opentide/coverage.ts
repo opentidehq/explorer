@@ -125,6 +125,37 @@ export function objectiveRules(
   return index.get(objectiveId) ?? { direct: [], partial: [] };
 }
 
+const signalRulesOf = new WeakMap<GraphContext, Map<string, string[]>>();
+
+/**
+ * The rules that implement a signal (RFC 0011): those that name it, and those that name an
+ * objective that uses it, its own or one that reuses it.
+ */
+export function signalRules(
+  ctx: GraphContext,
+  signalId: string,
+): readonly string[] {
+  let index = signalRulesOf.get(ctx);
+  if (!index) {
+    index = new Map();
+    for (const rule of Object.keys(ctx.models.rule)) {
+      const model = parents(ctx, rule)[0];
+      if (!model) continue;
+      const signals =
+        getType(ctx, model) === "signal"
+          ? [model]
+          : effectiveSignals(ctx, model).map(({ id }) => id);
+      for (const signal of signals) {
+        const rules = index.get(signal);
+        if (rules) rules.push(rule);
+        else index.set(signal, [rule]);
+      }
+    }
+    signalRulesOf.set(ctx, index);
+  }
+  return index.get(signalId) ?? [];
+}
+
 /** Threats with a rule on an objective that names them. Partial cover does not count. */
 export function threatsWithRules(ctx: GraphContext): Set<string> {
   const covered = new Set<string>();

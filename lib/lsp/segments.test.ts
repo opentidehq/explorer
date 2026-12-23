@@ -3,6 +3,7 @@ import type { Diagnostic } from "./protocol";
 import {
   diagnosticsAt,
   findingSpan,
+  indexLines,
   lineSegments,
   lineSeverity,
 } from "./segments";
@@ -111,5 +112,16 @@ describe("lineSeverity and diagnosticsAt", () => {
     expect(diagnosticsAt([range, point], { line: 0, character: 5 })).toEqual(
       [],
     );
+  });
+});
+
+describe("indexLines", () => {
+  it("files tokens and findings under every line they touch, within the text", () => {
+    const token = { line: 2, start: 0, length: 1, type: "keyword" };
+    const long = finding(2, 1, 0, 90, 0);
+    const index = indexLines([token], [long], 4);
+    expect(index.tokens.get(2)).toEqual([token]);
+    expect([...index.findings.keys()]).toEqual([1, 2, 3]);
+    expect(index.findings.get(3)).toEqual([long]);
   });
 });

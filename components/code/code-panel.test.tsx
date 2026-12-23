@@ -39,13 +39,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const wrap = () => screen.getByRole("button", { name: "Wrap" });
+
 describe("CodePanel", () => {
   it("paints its own highlighter without an analysis", () => {
     const { container } = render(
-      <CodePanel code={CODE} language="query" caption="kql" />,
+      <CodePanel code={CODE} language="query" label="Query" title="kql" />,
     );
     expect(container.querySelector("[data-lsp]")).toBeNull();
-    expect(container.querySelector(".lsp-diag")).toBeNull();
+    expect(container.querySelector(".fnd")).toBeNull();
     expect(container.textContent).toContain("SecurityEvent");
   });
 
@@ -54,28 +56,23 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
-        lineNumbers
       />,
     );
     expect(container.querySelector("[data-lsp='ready']")).not.toBeNull();
-    expect(container.querySelector(".tok-type")?.textContent).toBe(
-      "SecurityEvent",
-    );
-    const underlined = container.querySelector(".lsp-diag-error");
+    expect(container.querySelector(".xt")?.textContent).toBe("SecurityEvent");
+    const underlined = container.querySelector(".fnd[data-s='error']");
     expect(underlined?.textContent).toBe("wherex");
-    expect(container.querySelector("[data-line='1']")?.className).toContain(
-      "lsp-line-error",
-    );
-    expect(container.querySelector("[data-line='0']")?.className).not.toContain(
-      "lsp-line",
-    );
-    expect(container.querySelector(".lsp-gutter-error")?.textContent).toBe("2");
+    expect(
+      container.querySelector<HTMLElement>("[data-line='1']")?.dataset,
+    ).toMatchObject({ f: "error", n: "2" });
+    expect(
+      container.querySelector<HTMLElement>("[data-line='0']")?.dataset["f"],
+    ).toBeUndefined();
     // Every character is still there, once.
-    const lines = [
-      ...container.querySelectorAll("[data-line] > .whitespace-pre"),
-    ];
+    const lines = [...container.querySelectorAll("[data-line]")];
     expect(lines.map((line) => line.textContent).join("\n")).toBe(CODE);
   });
 
@@ -88,13 +85,14 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
         hover={hover}
       />,
     );
-    const token = container.querySelector(".lsp-diag-error")!;
-    fireEvent.mouseOver(token);
+    const token = container.querySelector(".fnd[data-s='error']")!;
+    fireEvent.pointerOver(token);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -104,7 +102,7 @@ describe("CodePanel", () => {
     expect(card.textContent).toContain("unknown tabular operator 'wherex'");
     expect(card.textContent).toContain("kql_unknown_operator");
 
-    fireEvent.mouseLeave(container.querySelector("code")!);
+    fireEvent.pointerLeave(container.querySelector("code")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
@@ -120,12 +118,13 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
         hover={hover}
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".tok-type")!);
+    fireEvent.pointerOver(container.querySelector(".xt")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -146,16 +145,14 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
         hover={hover}
-        lineNumbers
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".tok-type")!);
-    fireEvent.mouseOver(
-      container.querySelector("[data-line='0'] > [aria-hidden]")!,
-    );
+    fireEvent.pointerOver(container.querySelector(".xt")!);
+    fireEvent.pointerOver(container.querySelector("[data-line='0']")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
     });
@@ -172,12 +169,13 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
         hover={hover}
       />,
     );
-    fireEvent.mouseOver(container.querySelector(".tok-type")!);
+    fireEvent.pointerOver(container.querySelector(".xt")!);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -193,7 +191,8 @@ describe("CodePanel", () => {
       <CodePanel
         code={CODE}
         language="query"
-        caption="kql"
+        label="Query"
+        title="kql"
         analysis={analysis}
         hover={hover}
       />,
@@ -251,28 +250,107 @@ describe("CodePanel", () => {
     );
   });
 
-  it("has no stops without an analysis", () => {
+  it("has no stops without an analysis, and can still be scrolled with the keys", () => {
     const { container } = render(
-      <CodePanel code={CODE} language="query" caption="kql" />,
+      <CodePanel code={CODE} language="query" label="Query" title="kql" />,
     );
     expect(container.querySelector("[data-stop]")).toBeNull();
-    expect(container.querySelector("[tabindex]")).toBeNull();
+    expect(screen.getByRole("group", { name: "Query" }).tabIndex).toBe(0);
   });
 
-  it("flashes a revealed line", () => {
+  it("marks a line", () => {
     const { container } = render(
       <CodePanel
         code={CODE}
         language="yaml"
-        caption="file"
+        label="File"
+        title="file"
         analysis={analysis}
-        revealLine={1}
+        markedLine={1}
       />,
     );
-    expect(
-      container
-        .querySelector("[data-line='1']")
-        ?.classList.contains("lsp-reveal"),
-    ).toBe(true);
+    const marked = container.querySelectorAll<HTMLElement>("[data-marked]");
+    expect([...marked].map((line) => line.dataset["line"])).toEqual(["1"]);
+  });
+
+  it("copies the text as it is written, and says so", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(
+      <CodePanel code={CODE} language="query" label="Query" title="kql" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith(CODE);
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("remembers whether long lines wrap for the next box", () => {
+    const first = render(
+      <CodePanel code={CODE} language="query" label="Query" title="kql" />,
+    );
+    expect(wrap().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(wrap());
+    first.unmount();
+    render(
+      <CodePanel code={CODE} language="query" label="Query" title="kql" />,
+    );
+    expect(wrap().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(wrap());
+  });
+
+  it("opens a long query at a height, with a button for the rest", () => {
+    const { container } = render(
+      <CodePanel
+        code={Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n")}
+        language="query"
+        label="Query"
+        title="kql"
+        collapseAfter={10}
+      />,
+    );
+    expect(container.querySelector("[data-collapsed]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 30 lines" }));
+    expect(container.querySelector("[data-collapsed]")).toBeNull();
+  });
+
+  it("colours a very long file only near the window, and has all of its text", () => {
+    const observed: Element[] = [];
+    let show: IntersectionObserverCallback | undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          show = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const code = Array.from({ length: 1000 }, (_, i) => `key${i}: 1`).join(
+      "\n",
+    );
+    const { container } = render(
+      <CodePanel code={code} language="yaml" label="File" title="file" />,
+    );
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(1000);
+    const line = (n: number) => container.querySelector(`[data-line="${n}"]`)!;
+    expect(line(999).textContent).toBe("key999: 1");
+    expect(line(5).querySelector("span")).not.toBeNull();
+    expect(line(999).querySelector("span")).toBeNull();
+
+    const entry = { isIntersecting: true, target: observed[9]! };
+    act(() =>
+      show!(
+        [entry as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      ),
+    );
+    expect(line(999).querySelector("span")).not.toBeNull();
+    expect(line(500).querySelector("span")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

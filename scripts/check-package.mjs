@@ -54,7 +54,7 @@ function cliBundle() {
   return { ...bundle, version: "0.1.0", models, signals: models.signal };
 }
 
-/** Next's stylesheet is about 70 KB; twice that means Tailwind scanned node_modules. */
+/** More than this is a style sheet that the explorer did not write. */
 const MAX_CSS_BYTES = 120_000;
 
 /**
@@ -144,7 +144,7 @@ function installAndBuild(work, tarball, manager) {
   if (manager === "npm")
     run("npm", ["install", "--no-audit", "--no-fund", tarball]);
   else run("pnpm", ["add", tarball]);
-  // A corpus is a git repository, which changes where Tailwind looks for class names.
+  // A corpus is a git repository.
   run("git", ["init", "--quiet"]);
   const manifest = fs.readFileSync(path.join(project, "package.json"), "utf8");
 
