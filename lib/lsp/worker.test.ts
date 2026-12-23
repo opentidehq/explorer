@@ -23,7 +23,6 @@ function run(handle: (text: string) => string[], loaded: Promise<void>) {
       handle = handle;
     },
   });
-  // oxlint-disable-next-line no-new-func -- the worker is a script, not a module to import
   new Function("self", "load", SOURCE)(scope, load);
   return { posted, send: (data: unknown) => scope.onmessage!({ data }) };
 }

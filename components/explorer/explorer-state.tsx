@@ -270,8 +270,8 @@ export function ExplorerProvider({
         requestedView === "visibility" && !catalog.visibility
           ? "graph"
           : requestedView,
-      selectedId:
-        requested && catalog.summaries.has(requested) ? requested : null,
+      // A link from elsewhere may write the UUID in another case.
+      selectedId: catalog.graph.resolve(requested),
       hoveredId: null,
       query,
       filters,

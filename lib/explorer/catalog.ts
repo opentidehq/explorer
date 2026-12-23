@@ -40,8 +40,8 @@ import {
 } from "@/lib/search/token-catalog";
 
 /**
- * Everything the explorer derives once from the bundle and vocabulary. `search`, `tokens` and
- * `overview` are built when first read, so opening the explorer does not wait for all of them.
+ * Everything the explorer derives once from the bundle and vocabulary. `corpus`, `search`,
+ * `tokens` and `overview` are built when first read, so opening the explorer does not wait for all of them.
  */
 export interface Catalog {
   bundle: ExplorerBundle;
@@ -163,7 +163,6 @@ export function buildCatalog(
 ): Catalog {
   const bundle = enrichBundle(normalizeExplorerBundle(raw));
   const graph = createGraphContext(bundle);
-  const corpus = buildCorpusGraph(bundle, graph);
 
   const byType = emptyByType<BundleObjectSummary[]>(() => []);
   for (const summary of bundle.summaries) byType[summary.type].push(summary);
@@ -171,6 +170,7 @@ export function buildCatalog(
     byType[type].sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  const corpus = once(() => buildCorpusGraph(bundle, graph));
   const search = once(() =>
     createSearchIndex(
       buildSearchDocuments(bundle, {
@@ -188,14 +188,16 @@ export function buildCatalog(
     enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
   );
   const overview = once(() =>
-    buildOverview(bundle, graph, corpus, vocab, byType),
+    buildOverview(bundle, graph, corpus(), vocab, byType),
   );
 
   return {
     bundle,
     vocab,
     graph,
-    corpus,
+    get corpus() {
+      return corpus();
+    },
     get search() {
       return search();
     },

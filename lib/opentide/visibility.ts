@@ -11,13 +11,7 @@ import { asArray, asRecord, asStrings, emptyIndex } from "@/lib/opentide/json";
 export const VISIBILITY_FILE = "explorer.visibility.json";
 
 /** TLP values the export may carry, as FIRST names them. */
-export const TLP_VALUES = [
-  "clear",
-  "green",
-  "amber",
-  "amber+strict",
-  "red",
-] as const;
+const TLP_VALUES = ["clear", "green", "amber", "amber+strict", "red"] as const;
 export type Tlp = (typeof TLP_VALUES)[number];
 
 export interface VisibilityColumn {
