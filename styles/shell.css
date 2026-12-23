@@ -224,6 +224,9 @@
   background: none;
   color: #001489;
 }
+.find input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .find input::placeholder {
   color: var(--mut);
   opacity: 1;
@@ -766,6 +769,22 @@ dialog::backdrop {
   }
   .library-button .cut {
     max-width: 9em;
+  }
+}
+/* The six views come first: the name of the library is in its menu. */
+@media (min-width: 641px) and (max-width: 800px) {
+  .library-button .cut {
+    display: none;
+  }
+  .views {
+    margin-left: 0;
+  }
+  .views a {
+    flex: none;
+    padding: 0 9px;
+  }
+  .views a[aria-current]::after {
+    inset-inline: 9px;
   }
 }
 @media (max-width: 640px) {
