@@ -167,24 +167,22 @@ export function resolveRequest(root, pathname) {
 const IMMUTABLE = /[\\/]_next[\\/]static[\\/]/;
 
 /**
- * Stream `file` with its content type. The browser asks again each time whether it changed
- * (a rebuild replaces files in place) and gets 304 when it has not. A file that cannot be read (removed by a rebuild,
- * or unreadable) answers 500 instead of taking the server down.
+ * Send `file` with its content type. The browser asks again each time whether it changed
+ * (a rebuild replaces files in place) and gets 304 when it has not. A file that cannot be read
+ * answers 500 instead of taking the server down.
  * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  * @param {number} status
  * @param {string} file
  */
 function sendFile(req, res, status, file) {
-  // One open file from here on: a rebuild that replaces it cannot make the headers describe
-  // another file than the body.
-  let fd;
   let stat;
+  let body;
   try {
-    fd = fs.openSync(file, "r");
-    stat = fs.fstatSync(fd);
+    // Read whole, so that a build that replaces it meanwhile cannot make the length wrong.
+    stat = fs.statSync(file);
+    body = fs.readFileSync(file);
   } catch {
-    if (fd !== undefined) fs.closeSync(fd);
     res
       .writeHead(500, { "Content-Type": "text/plain; charset=utf-8" })
       .end("Unreadable file");
@@ -203,27 +201,16 @@ function sendFile(req, res, status, file) {
         : "no-cache",
   };
   if (status === 200 && req.headers["if-none-match"] === etag) {
-    fs.closeSync(fd);
     res.writeHead(304, caching).end();
     return;
   }
   const headers = {
     ...caching,
     "Content-Type": type,
-    "Content-Length": stat.size,
+    "Content-Length": body.length,
     "X-Content-Type-Options": "nosniff",
   };
-  if (req.method === "HEAD") {
-    fs.closeSync(fd);
-    res.writeHead(status, headers).end();
-    return;
-  }
-  const stream = fs.createReadStream(file, { fd });
-  // The status is already sent: all that is left is to cut the answer short.
-  stream.once("error", () => res.destroy());
-  res.once("close", () => stream.destroy());
-  res.writeHead(status, headers);
-  stream.pipe(res);
+  res.writeHead(status, headers).end(req.method === "HEAD" ? undefined : body);
 }
 
 const LOOPBACK = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i;
