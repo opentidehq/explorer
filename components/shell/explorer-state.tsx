@@ -19,6 +19,7 @@ import {
   type Open,
   type Route,
   type View,
+  type ViewName,
 } from "@/lib/explorer/route";
 import { createStore, useStoreSlice, type Store } from "@/lib/explorer/store";
 import { getType } from "@/lib/opentide/graph";
@@ -30,12 +31,19 @@ import { warmSearch } from "@/lib/search/engine";
  */
 export interface ExplorerState {
   route: Route;
-  /** The command palette, or the small-screen menu. */
-  overlay: "palette" | "menu" | null;
+  overlay: "palette" | "shortcuts" | null;
   toast: { text: string; nonce: number } | null;
   /** The objects of the view, in its order: previous and next follow it. */
   sequence: readonly string[];
+  /** The last object opened: where previous and next go on from once it is closed. */
+  cursor: string | null;
+  /** The window as it was in each view, so its tab leads back to it. */
+  places: Partial<Record<ViewName, Route>>;
+  /** Objects opened in this window, the latest first; those only passed through are not. */
+  recent: readonly string[];
 }
+
+const RECENT = 6;
 
 export interface ExplorerActions {
   /**
@@ -83,9 +91,36 @@ export function routeIn(
   return route;
 }
 
+/** What a window leaves behind in the state beside itself. */
+function arrive(
+  route: Route,
+  state: Pick<ExplorerState, "cursor" | "places" | "recent">,
+  passing = false,
+): Pick<ExplorerState, "route" | "cursor" | "places" | "recent"> {
+  const { page } = route.view;
+  const id = route.open?.kind === "object" ? route.open.id : null;
+  return {
+    route,
+    cursor: id ?? state.cursor,
+    places:
+      page === "missing" ? state.places : { ...state.places, [page]: route },
+    recent:
+      id === null || passing || state.recent[0] === id
+        ? state.recent
+        : [id, ...state.recent.filter((other) => other !== id)].slice(
+            0,
+            RECENT,
+          ),
+  };
+}
+
 function createExplorer(catalog: Catalog): ExplorerContextValue {
   const store = createStore<ExplorerState>({
-    route: routeIn(catalog, window.location),
+    ...arrive(routeIn(catalog, window.location), {
+      cursor: null,
+      places: {},
+      recent: [],
+    }),
     overlay: null,
     toast: null,
     sequence: [],
@@ -109,7 +144,7 @@ function createExplorer(catalog: Catalog): ExplorerContextValue {
       if (replace) {
         clearTimeout(pending);
         pending = setTimeout(() => write("replaceState", href), REPLACE_DELAY);
-        store.set({ route: next });
+        store.set((state) => arrive(next, state, true));
         return;
       }
       // A replacement still waiting belongs to the entry being left.
@@ -117,7 +152,7 @@ function createExplorer(catalog: Catalog): ExplorerContextValue {
       if (href !== window.location.pathname + window.location.search) {
         write("pushState", href);
       }
-      store.set({ route: next, overlay: null });
+      store.set((state) => ({ ...arrive(next, state), overlay: null }));
     },
     openObject(id, options = {}) {
       const type = getType(catalog.graph, id);
@@ -145,10 +180,10 @@ export function ExplorerProvider({
 
   useEffect(() => {
     const onPop = () =>
-      value.store.set({
-        route: routeIn(catalog, window.location),
+      value.store.set((state) => ({
+        ...arrive(routeIn(catalog, window.location), state),
         overlay: null,
-      });
+      }));
     window.addEventListener("popstate", onPop);
     // The search index is built a slice at a time while the browser is idle.
     const warming = new AbortController();

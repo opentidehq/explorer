@@ -1,4 +1,4 @@
-/* opentide.org's tokens and resets (styles/base.css there). One theme: the site has no dark mode. */
+/* opentide.org's colours and type at an app's density. One theme: there is no dark mode. */
 :root {
   --blue: #001489;
   --sun: #ffcc00;
@@ -17,11 +17,16 @@
   --mono:
     var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
     monospace;
-  --bar: 68px;
-  --gut: clamp(18px, 3vw, 48px);
+  /* Corners: rows and controls, menus and boxes, the largest panels. */
+  --s: 4px;
   --k: 8px;
   --r: 12px;
-  --s: 4px;
+  /* Heights: the bar, a control, a list's row. */
+  --bar: 48px;
+  --ctl: 30px;
+  --row: 34px;
+  /* The space at the sides of the view and the pane. */
+  --gut: 16px;
   --code: #0a0a0b;
   --code2: #161719;
   --code-ink: #e4e7ee;
@@ -40,15 +45,13 @@
 html {
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: calc(var(--bar) + 76px);
 }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 400 17px/1.6 var(--sans);
+  font: 400 14px/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
-  overflow-x: clip;
   overflow-wrap: break-word;
 }
 h1,
@@ -68,20 +71,23 @@ table,
 blockquote {
   margin: 0;
 }
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: 620;
+  text-wrap: balance;
+}
 ul,
 ol {
   padding: 0;
   list-style: none;
 }
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
 a {
   color: inherit;
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  text-underline-offset: 0.2em;
 }
 button,
 input,
@@ -103,7 +109,7 @@ kbd {
   font-variant-ligatures: none;
 }
 code {
-  font-size: 0.89em;
+  font-size: 0.92em;
 }
 pre {
   overflow-x: auto;
@@ -113,7 +119,7 @@ pre {
 }
 :focus-visible {
   outline: 2px solid var(--acc);
-  outline-offset: 3px;
+  outline-offset: 1px;
   border-radius: var(--s);
 }
 ::selection {
@@ -127,10 +133,6 @@ pre ::selection {
 [hidden] {
   display: none !important;
 }
-.wrap {
-  width: min(100% - 2 * var(--gut), 1440px);
-  margin-inline: auto;
-}
 .vh {
   position: absolute;
   width: 1px;
@@ -139,47 +141,208 @@ pre ::selection {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Words that stand back, numbers that line up, one line that ends in an ellipsis. */
+.mut {
+  color: var(--mut);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Controls ------------------------------------------------------------------------------- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 0 20px;
-  border-radius: var(--k);
-  background: var(--blue);
-  color: #fff;
-  font-weight: 620;
-  font-size: 16px;
-  letter-spacing: -0.01em;
+  gap: 6px;
+  min-height: var(--ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
   text-decoration: none;
-  border: 1px solid transparent;
-  transition:
-    background 0.2s,
-    border-color 0.2s;
+  white-space: nowrap;
 }
 .btn:hover {
-  background: #0a24ac;
+  background: var(--wash);
 }
 .btn.sun {
   background: var(--sun);
+  border-color: var(--sun);
   color: var(--blue);
+  font-weight: 620;
 }
 .btn.sun:hover {
   background: #ffd940;
+  border-color: #ffd940;
 }
+/* Without its box until it is pointed at: most of a toolbar. */
 .btn.ghost {
+  border-color: transparent;
   background: transparent;
-  color: inherit;
-  border-color: color-mix(in srgb, currentColor 38%, transparent);
 }
-.btn.ghost:hover {
-  border-color: currentColor;
+.btn.ghost:hover,
+.btn.ghost[aria-expanded="true"] {
+  background: var(--wash);
 }
+.btn[aria-pressed="true"],
+.btn[data-on] {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  --mut: #dfe6ff;
+}
+.btn:disabled {
+  color: var(--mut);
+  opacity: 0.55;
+  cursor: default;
+}
+.icon {
+  flex: none;
+  width: var(--ctl);
+  height: var(--ctl);
+  display: grid;
+  place-items: center;
+  border-radius: var(--s);
+  color: var(--mut);
+}
+.icon:hover,
+.icon[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--wash);
+}
+.icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: none;
+}
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+/* One of a few: every choice in sight. */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  overflow: hidden;
+}
+.seg > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(var(--ctl) - 2px);
+  padding: 0 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--mut);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.seg > * + * {
+  border-left: 1px solid var(--line);
+}
+.seg > :hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+.seg > [aria-pressed="true"],
+.seg > [aria-checked="true"],
+.seg > [aria-current] {
+  background: var(--blue);
+  color: #fff;
+}
+.seg > :focus-visible {
+  outline-offset: -3px;
+}
+.input {
+  height: var(--ctl);
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  background: var(--bg);
+}
+.input:focus {
+  outline: 2px solid var(--acc);
+  outline-offset: -1px;
+}
+.input::placeholder {
+  color: var(--mut);
+  opacity: 1;
+}
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--s);
+  font-size: 11.5px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--mut);
+}
+
+/* Logos and marks ------------------------------------------------------------------------- */
 .logo {
+  flex: none;
   display: inline-block;
   object-fit: contain;
 }
 .nologo {
-  font-size: 14px;
+  font-size: 13px;
+}
+.dmark {
+  flex: none;
+  display: block;
+}
+.dmark .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.dmark .none {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2;
+}
+.dmark .fill {
+  fill: var(--sun);
+}
+
+@media (max-width: 640px) {
+  :root {
+    --ctl: 44px;
+    --row: 52px;
+    --gut: 14px;
+  }
+  body {
+    font-size: 15px;
+  }
+  .btn,
+  .seg > * {
+    font-size: 14.5px;
+  }
+  /* Under 16px, iOS zooms the page to a box being typed in. */
+  input,
+  .input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -11,7 +11,7 @@ export function Missing() {
   const { setOverlay } = useExplorerActions();
   return (
     <div className="notice">
-      <h1>This library has no page here.</h1>
+      <h1>This library has no page here</h1>
       <p>
         The object may have been removed or renamed since the link was made.
       </p>
@@ -21,7 +21,7 @@ export function Missing() {
         </RouteLink>
         <button
           type="button"
-          className="btn ghost"
+          className="btn"
           onClick={() => setOverlay("palette")}
         >
           Search for it

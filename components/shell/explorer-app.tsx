@@ -70,19 +70,21 @@ export function ExplorerApp({
   }
 
   return (
-    <main className="opening">
-      <div className="wrap">
-        <p className="brand">
+    <div className="opening">
+      <header className="bar">
+        <span className="brand">
           <Mark />
-          opentide
-        </p>
+        </span>
+      </header>
+      <main className="opening-body">
         <h1>{title}</h1>
+        {lead ? <p>{lead}</p> : null}
         {state.stage === "error" ? (
           <div role="alert">
             <p>The library could not be loaded: {state.message}</p>
             <button
               type="button"
-              className="btn sun"
+              className="btn"
               onClick={() => {
                 setState({ stage: "loading" });
                 setAttempt((n) => n + 1);
@@ -92,14 +94,11 @@ export function ExplorerApp({
             </button>
           </div>
         ) : (
-          <>
-            {lead ? <p>{lead}</p> : null}
-            <p className="opening-status" role="status">
-              Loading the library
-            </p>
-          </>
+          <p className="mut" role="status">
+            Loading the library…
+          </p>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

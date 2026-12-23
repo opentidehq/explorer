@@ -40,7 +40,7 @@ export class PageBoundary extends Component<
     if (!error) return this.props.children;
     return (
       <div className="notice" role="alert">
-        <h1>This page could not be drawn.</h1>
+        <h1>This part could not be drawn</h1>
         <p>
           <code>{error.message}</code>
         </p>

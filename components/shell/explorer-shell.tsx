@@ -1,17 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef } from "react";
-import { PageBoundary } from "@/components/shell/page-boundary";
-import { Header } from "@/components/shell/header";
-import { Menu } from "@/components/shell/menu";
-import {
-  useCatalog,
-  useExplorer,
-  useExplorerActions,
-  useExplorerStore,
-} from "@/components/shell/explorer-state";
+import { useDeferredValue, useEffect, useRef, type CSSProperties } from "react";
+import { useCatalog, useExplorer } from "@/components/shell/explorer-state";
+import { Header, ViewLinks } from "@/components/shell/header";
 import { Missing } from "@/components/shell/missing";
+import { PageBoundary } from "@/components/shell/page-boundary";
+import { Shortcuts } from "@/components/shell/shortcuts";
+import { Splitter, usePaneShare } from "@/components/shell/splitter";
+import { useShortcuts } from "@/components/shell/use-shortcuts";
 import type { Open, View } from "@/lib/explorer/route";
 import { pageTitle } from "@/lib/explorer/title";
 
@@ -71,14 +68,6 @@ function openKey(open: Open | null): string {
   return `${open.kind}:${open.kind === "source" ? open.key : open.id}`;
 }
 
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-  );
-}
-
 function Toast() {
   const toast = useExplorer((s) => s.toast);
   return (
@@ -97,10 +86,14 @@ export function ExplorerShell() {
   const catalog = useCatalog();
   const route = useExplorer((s) => s.route);
   const overlay = useExplorer((s) => s.overlay);
-  const actions = useExplorerActions();
-  const store = useExplorerStore();
+  const windowRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLElement>(null);
-  const { view, open } = route;
+  const paneRef = useRef<HTMLElement>(null);
+  const [share, setShare] = usePaneShare();
+  const { view } = route;
+  // The list answers a held arrow key at once; the pane draws what the reader stops at.
+  const open = useDeferredValue(route.open);
+  useShortcuts();
 
   useEffect(() => {
     document.title = pageTitle(catalog, route);
@@ -115,65 +108,22 @@ export function ExplorerShell() {
     viewRef.current?.focus({ preventScroll: true });
   }, [view.page]);
 
+  // What is open changed under a reader who was in the pane: they stay there, at its top. When
+  // it closed, they are back in the view, unless the view has already put them on a row.
+  const paneKey = openKey(open);
+  const inPane = useRef(false);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        actions.setOverlay(
-          store.get().overlay === "palette" ? null : "palette",
-        );
-        return;
-      }
-      if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        store.get().overlay ||
-        isTyping(event.target)
-      ) {
-        return;
-      }
-      const { route: now, sequence } = store.get();
-      switch (event.key) {
-        case "/": {
-          // The view's own search box, or the palette where there is none.
-          const box = document.querySelector<HTMLInputElement>("[data-search]");
-          if (box) box.focus();
-          else actions.setOverlay("palette");
-          break;
-        }
-        case "Escape":
-          if (!now.open) return;
-          actions.navigate({ open: null });
-          break;
-        case "j":
-        case "k": {
-          const at =
-            now.open?.kind === "object" ? sequence.indexOf(now.open.id) : -1;
-          const id = sequence[event.key === "j" ? at + 1 : at - 1];
-          if (!id) return;
-          actions.openObject(id, { replace: at >= 0 });
-          break;
-        }
-        case "f":
-          if (now.open?.kind !== "object") return;
-          actions.navigate({
-            open: {
-              ...now.open,
-              tab: now.open.tab === "file" ? "read" : "file",
-              line: null,
-            },
-          });
-          break;
-        default:
-          return;
-      }
-      event.preventDefault();
+    if (!inPane.current || document.activeElement !== document.body) return;
+    (paneRef.current ?? viewRef.current)?.focus({ preventScroll: true });
+  }, [paneKey]);
+  useEffect(() => {
+    const onFocus = () => {
+      inPane.current =
+        paneRef.current?.contains(document.activeElement) ?? false;
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [actions, store]);
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
 
   return (
     <div className="app">
@@ -181,22 +131,37 @@ export function ExplorerShell() {
         Skip to the content
       </a>
       <Header />
-      <div className="window" data-open={open ? "" : undefined}>
+      <div
+        className="window"
+        ref={windowRef}
+        data-open={open ? "" : undefined}
+        style={{ "--pane": `${share}%` } as CSSProperties}
+      >
         <main className="view" id="view" ref={viewRef} tabIndex={-1}>
           <PageBoundary resetKey={view.page}>
             <ViewOf view={view} />
           </PageBoundary>
         </main>
         {open ? (
-          <aside className="pane" aria-label="Details">
-            <PageBoundary resetKey={openKey(open)}>
-              <PaneOf open={open} />
-            </PageBoundary>
-          </aside>
+          <>
+            <Splitter share={share} onShare={setShare} frame={windowRef} />
+            <aside
+              className="pane"
+              id="pane"
+              ref={paneRef}
+              tabIndex={-1}
+              aria-label="Details"
+            >
+              <PageBoundary resetKey={paneKey}>
+                <PaneOf open={open} />
+              </PageBoundary>
+            </aside>
+          </>
         ) : null}
       </div>
+      <ViewLinks className="tabbar" />
       {overlay === "palette" ? <Palette /> : null}
-      {overlay === "menu" ? <Menu /> : null}
+      {overlay === "shortcuts" ? <Shortcuts /> : null}
       <Toast />
     </div>
   );
