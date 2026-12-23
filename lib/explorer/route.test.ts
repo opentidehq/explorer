@@ -213,8 +213,27 @@ describe("hrefFor and parseRoute", () => {
     expect(
       parse("/graph/?as=sphere&at=here&nodes=x.abc&hide=dragon.rule&caught=me")
         .view,
-    ).toEqual({ ...graphView("overview"), hide: ["rule"] });
+    ).toEqual({ ...graphView("overview", { at: "here" }), hide: ["rule"] });
   });
+
+  it.each(["not-a-uuid", "a/b", "50% #1?", "__proto__"])(
+    "opens an object whose id is no UUID: %s",
+    (id) => {
+      const route: Route = {
+        view: searchView(""),
+        open: openObject("threat", id),
+      };
+      const { pathname, search } = new URL(
+        hrefFor(route),
+        "https://example.org",
+      );
+      expect(
+        parseRoute({ pathname, search }, (one) =>
+          one === id ? "threat" : null,
+        ).open,
+      ).toEqual(route.open);
+    },
+  );
 
   it("keeps what is open in the middle of its neighbours", () => {
     const walked: Route = {

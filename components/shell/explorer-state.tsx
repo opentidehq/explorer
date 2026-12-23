@@ -70,6 +70,13 @@ interface ExplorerContextValue {
   actions: ExplorerActions;
 }
 
+interface Explorer extends ExplorerContextValue {
+  /** Show what the address says, after Back or Forward. */
+  read: () => void;
+  /** Write a replaced address that still waits. */
+  flush: () => void;
+}
+
 const ExplorerContext = createContext<ExplorerContextValue | null>(null);
 
 /** Safari throws once a page writes 100 history entries in 30 seconds: typing waits. */
@@ -81,16 +88,32 @@ export function routeIn(
   location: Pick<Location, "pathname" | "search">,
 ): Route {
   const route = parseRoute(location, (id) => getType(catalog.graph, id));
-  const { view, open } = route;
-  if (view.page === "visibility" && !hasVisibility(catalog)) {
+  const { open } = route;
+  if (route.view.page === "visibility" && !hasVisibility(catalog)) {
     return { view: { page: "missing" }, open: null };
   }
-  if (open?.kind === "object") {
-    // A link whose UUID is in another case opens its object.
-    const id = catalog.graph.resolve(open.id) ?? open.id;
-    return { view, open: { ...open, id } };
-  }
-  return route;
+  // A link whose UUID is in another case opens its object.
+  const known = (id: string) => catalog.graph.resolve(id) ?? id;
+  const view: View =
+    route.view.page === "graph"
+      ? {
+          ...route.view,
+          at: route.view.at && known(route.view.at),
+          to: route.view.to && known(route.view.to),
+        }
+      : route.view;
+  return {
+    view,
+    open: open?.kind === "object" ? { ...open, id: known(open.id) } : open,
+  };
+}
+
+/** `next`, with the view there is where it is the same: what is drawn from it stands. */
+function keepingView(next: Route, { view }: Route): Route {
+  return hrefFor({ view: next.view, open: null }) ===
+    hrefFor({ view, open: null })
+    ? { ...next, view }
+    : next;
 }
 
 /** What a window leaves behind in the state beside itself. */
@@ -116,7 +139,7 @@ function arrive(
   };
 }
 
-function createExplorer(catalog: Catalog): ExplorerContextValue {
+function createExplorer(catalog: Catalog): Explorer {
   const store = createStore<ExplorerState>({
     ...arrive(routeIn(catalog, window.location), {
       cursor: null,
@@ -168,7 +191,26 @@ function createExplorer(catalog: Catalog): ExplorerContextValue {
       })),
     setSequence: (sequence) => store.set({ sequence }),
   };
-  return { catalog, store, actions };
+  return {
+    catalog,
+    store,
+    actions,
+    read() {
+      // A replacement still waiting belongs to the entry that was left.
+      clearTimeout(pending);
+      pending = undefined;
+      store.set((state) => ({
+        ...arrive(
+          keepingView(routeIn(catalog, window.location), state.route),
+          state,
+        ),
+        overlay: null,
+      }));
+    },
+    flush() {
+      if (pending) write("replaceState", hrefFor(store.get().route));
+    },
+  };
 }
 
 export function ExplorerProvider({
@@ -181,12 +223,10 @@ export function ExplorerProvider({
   const [value] = useState(() => createExplorer(catalog));
 
   useEffect(() => {
-    const onPop = () =>
-      value.store.set((state) => ({
-        ...arrive(routeIn(catalog, window.location), state),
-        overlay: null,
-      }));
-    window.addEventListener("popstate", onPop);
+    const { read, flush } = value;
+    window.addEventListener("popstate", read);
+    // A reload or a link out within the delay would lose what was typed last.
+    window.addEventListener("pagehide", flush);
     // The search index is built a slice at a time while the browser is idle.
     const warming = new AbortController();
     void idle().then(() =>
@@ -195,7 +235,9 @@ export function ExplorerProvider({
         : warmSearch(catalog.search, warming.signal),
     );
     return () => {
-      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("popstate", read);
+      window.removeEventListener("pagehide", flush);
+      flush();
       warming.abort();
     };
   }, [catalog, value]);
@@ -293,10 +335,13 @@ export function ObjectLink({
 /** Copy text and say so, or say that the browser refused. */
 export function useCopy(): (text: string, done: string) => void {
   const { toast } = useExplorerActions();
-  return (text, done) => {
-    navigator.clipboard
-      ?.writeText(text)
-      .then(() => toast(done))
-      .catch(() => toast("The browser did not allow copying"));
+  return async (text, done) => {
+    try {
+      // A page that is not served over HTTPS has no clipboard at all.
+      await navigator.clipboard.writeText(text);
+      toast(done);
+    } catch {
+      toast("The browser did not allow copying");
+    }
   };
 }

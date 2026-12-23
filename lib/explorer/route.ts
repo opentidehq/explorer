@@ -1,7 +1,6 @@
 import { RELATIONS, type Relation } from "@/lib/graph/relations";
 import { TYPE_PLURALS } from "@/lib/opentide/type-names";
 import { OBJECT_TYPES, type ObjectType } from "@/lib/opentide/types";
-import { UUID_RE } from "@/lib/opentide/uuid";
 
 /**
  * The explorer's addresses. The window has a view (the library's list, the ATT&CK matrix, …)
@@ -388,8 +387,8 @@ function oneOf<T extends string>(
   return values.find((known) => known === value);
 }
 
-const TYPE_OF_PLURAL = new Map(
-  OBJECT_TYPES.map((type) => [TYPE_PLURALS[type], type]),
+const TYPE_PLURAL_NAMES: ReadonlySet<string> = new Set(
+  Object.values(TYPE_PLURALS),
 );
 
 /** The part of the path after the base, without its slashes: `threats/<uuid>`. */
@@ -420,15 +419,11 @@ function sameKinds(a: readonly GraphKind[], b: readonly GraphKind[]): boolean {
 
 function parseGraph(params: URLSearchParams): GraphView {
   const mode = oneOf(GRAPH_MODES, params.get("as")) ?? GRAPH.mode;
-  const id = (name: string) => {
-    const value = params.get(name);
-    return value && UUID_RE.test(value) ? value : null;
-  };
   return {
     page: "graph",
     mode,
-    at: id("at"),
-    to: id("to"),
+    at: params.get("at") || null,
+    to: params.get("to") || null,
     nodes: (params.get("nodes") ?? "")
       .split(".")
       .filter((node) => SHORT_RE.test(node)),
@@ -496,6 +491,15 @@ function parseView(page: ViewName, params: URLSearchParams): View {
   }
 }
 
+/** An id as the path writes it; one that is not a UUID may need its escapes read. */
+function pathId(written: string): string {
+  try {
+    return decodeURIComponent(written);
+  } catch {
+    return written;
+  }
+}
+
 const MISSING: Route = { view: { page: "missing" }, open: null };
 
 /** Addresses of explorers before 1.0: `/?o=<uuid>`, `/?v=attack`, `/?v=visibility`. */
@@ -522,14 +526,15 @@ export function parseRoute(
   base = basePath(),
 ): Route {
   const params = new URLSearchParams(location.search);
-  const [head = "", id, ...rest] = pathWithin(location.pathname, base).split(
-    "/",
-  );
+  const [head = "", written, ...rest] = pathWithin(
+    location.pathname,
+    base,
+  ).split("/");
   if (rest.length) return MISSING;
-  if (id !== undefined) {
+  if (written !== undefined) {
+    const id = pathId(written);
     // The path's plural is a courtesy: the object's own type decides.
-    const type =
-      TYPE_OF_PLURAL.has(head) && UUID_RE.test(id) ? typeOf(id) : null;
+    const type = TYPE_PLURAL_NAMES.has(head) ? typeOf(id) : null;
     if (!type) return MISSING;
     const line = Number(params.get("line"));
     const view = parseView(oneOf(VIEWS, params.get("in")) ?? "library", params);
@@ -637,7 +642,7 @@ export function hrefFor(route: Route, base = basePath()): string {
   const page = view.page === "missing" ? "library" : view.page;
   let path = page === "library" ? "/" : `/${page}/`;
   if (open?.kind === "object") {
-    path = `/${TYPE_PLURALS[open.type]}/${open.id}/`;
+    path = `/${TYPE_PLURALS[open.type]}/${encodeURIComponent(open.id)}/`;
     if (page !== "library") params.set("in", page);
     if (open.tab !== "read") params.set("tab", open.tab);
     if (open.line) params.set("line", String(open.line));
