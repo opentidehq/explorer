@@ -162,13 +162,10 @@ export function PathsView({
   );
   const layout = useMemo(() => {
     const across = new Set(map.columns.values()).size;
-    const gapX = 56;
-    const width = Math.round(
-      Math.min(
-        250,
-        Math.max(164, (roomFor(room.width) - (across - 1) * gapX) / across),
-      ),
-    );
+    const widthWith = (gap: number) =>
+      (roomFor(room.width) - (across - 1) * gap) / across;
+    const gapX = widthWith(56) < 176 ? 44 : 56;
+    const width = Math.round(Math.min(250, Math.max(164, widthWith(gapX))));
     return levelWith(
       layeredLayout(
         [...map.columns].map(([id, column]) => ({
