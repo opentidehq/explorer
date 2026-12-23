@@ -47,7 +47,7 @@ export function findingSpan(
 }
 
 /** The most severe of `findings`, as its label. */
-export function lineSeverity(findings: Diagnostic[]): SeverityLabel {
+export function lineSeverity(findings: readonly Diagnostic[]): SeverityLabel {
   let best = 4;
   for (const finding of findings) best = Math.min(best, severityOf(finding));
   return SEVERITY_LABEL[best as 1 | 2 | 3 | 4];
@@ -120,4 +120,33 @@ export function diagnosticsAt(
       position.character === start.character
     );
   });
+}
+
+/** Tokens and findings by the line they are on, so painting a line does not search them all. */
+export interface LineIndex {
+  tokens: ReadonlyMap<number, readonly SemanticToken[]>;
+  findings: ReadonlyMap<number, readonly Diagnostic[]>;
+}
+
+export function indexLines(
+  tokens: readonly SemanticToken[],
+  diagnostics: readonly Diagnostic[],
+  lineCount: number,
+): LineIndex {
+  const put = <T>(map: Map<number, T[]>, line: number, item: T) => {
+    const list = map.get(line);
+    if (list) list.push(item);
+    else map.set(line, [item]);
+  };
+  const byLine = new Map<number, SemanticToken[]>();
+  for (const token of tokens) put(byLine, token.line, token);
+  const findings = new Map<number, Diagnostic[]>();
+  for (const finding of diagnostics) {
+    const { start, end } = finding.range;
+    const last = Math.min(end.line, lineCount - 1);
+    for (let line = start.line; line <= last; line++) {
+      put(findings, line, finding);
+    }
+  }
+  return { tokens: byLine, findings };
 }

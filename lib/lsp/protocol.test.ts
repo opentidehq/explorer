@@ -45,7 +45,11 @@ describe("tokenKind", () => {
     ["operator", "op"],
     ["property", "key"],
     ["type", "type"],
-    ["variable", "plain"],
+    ["variable", "var"],
+    ["enumMember", "const"],
+    ["macro", "macro"],
+    ["namespace", "scope"],
+    ["parameter", "param"],
     ["unknown", "plain"],
   ])("%s → %s", (type, kind) => {
     expect(tokenKind(type)).toBe(kind);
