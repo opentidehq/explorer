@@ -8,11 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, Copy } from "lucide-react";
 import { highlight, type HighlightLanguage } from "@/lib/code/highlight";
 import type { PanelAnalysis } from "@/lib/lsp/object-document";
 import type { Diagnostic, Position } from "@/lib/lsp/protocol";
-import { cn } from "@/lib/utils";
 import { HoverCard, type HoverState } from "./hover-card";
 import { diagnosticsAt, lineSegments, lineSeverity } from "@/lib/lsp/segments";
 

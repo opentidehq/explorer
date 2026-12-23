@@ -4,7 +4,7 @@
  * server (`public/lsp/manifest.json` missing) has none, and the code panels keep their own
  * highlighter.
  */
-import { basePath } from "@/lib/explorer/url-state";
+import { basePath } from "@/lib/explorer/route";
 import type { BundleObjectSummary } from "@/lib/opentide/types";
 import {
   LspClient,

@@ -261,8 +261,8 @@ const APP_FILES = [
   "components",
   "lib",
   "public",
+  "styles",
   "next.config.ts",
-  "postcss.config.mjs",
   "tsconfig.json",
 ];
 

@@ -1,0 +1,265 @@
+"use client";
+
+import {
+  createContext,
+  use,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import type { Catalog } from "@/lib/explorer/catalog";
+import { idle } from "@/lib/explorer/idle";
+import {
+  hrefFor,
+  openObject,
+  parseRoute,
+  type ObjectTab,
+  type Open,
+  type Route,
+  type View,
+} from "@/lib/explorer/route";
+import { createStore, useStoreSlice, type Store } from "@/lib/explorer/store";
+import { getType } from "@/lib/opentide/graph";
+import { warmSearch } from "@/lib/search/engine";
+
+/**
+ * What the window shows, and what floats over it. The address is the state: `navigate` writes
+ * it, Back and Forward read it, and nothing that belongs in it is kept twice.
+ */
+export interface ExplorerState {
+  route: Route;
+  /** The command palette, or the small-screen menu. */
+  overlay: "palette" | "menu" | null;
+  toast: { text: string; nonce: number } | null;
+  /** The objects of the view, in its order: previous and next follow it. */
+  sequence: readonly string[];
+}
+
+export interface ExplorerActions {
+  /**
+   * Show a window. What is left out stays as it is: `navigate({ open })` opens something
+   * beside the current view, `navigate({ view })` changes the view beside it.
+   * `replace` rewrites the current history entry: typing, a changed order.
+   */
+  navigate: (change: Partial<Route>, options?: { replace?: boolean }) => void;
+  /** Open an object beside the view; an id the corpus lacks does nothing. */
+  openObject: (
+    id: string,
+    options?: { tab?: ObjectTab; line?: number | null; replace?: boolean },
+  ) => void;
+  setOverlay: (overlay: ExplorerState["overlay"]) => void;
+  toast: (text: string) => void;
+  setSequence: (ids: readonly string[]) => void;
+}
+
+interface ExplorerContextValue {
+  catalog: Catalog;
+  store: Store<ExplorerState>;
+  actions: ExplorerActions;
+}
+
+const ExplorerContext = createContext<ExplorerContextValue | null>(null);
+
+/** Safari throws once a page writes 100 history entries in 30 seconds: typing waits. */
+const REPLACE_DELAY = 300;
+
+/** The window an address names in this corpus: no Telemetry view without its export. */
+export function routeIn(
+  catalog: Catalog,
+  location: Pick<Location, "pathname" | "search">,
+): Route {
+  const route = parseRoute(location, (id) => getType(catalog.graph, id));
+  const { view, open } = route;
+  if (view.page === "telemetry" && !catalog.visibility) {
+    return { view: { page: "missing" }, open: null };
+  }
+  if (open?.kind === "object") {
+    // A link whose UUID is in another case opens its object.
+    const id = catalog.graph.resolve(open.id) ?? open.id;
+    return { view, open: { ...open, id } };
+  }
+  return route;
+}
+
+function createExplorer(catalog: Catalog): ExplorerContextValue {
+  const store = createStore<ExplorerState>({
+    route: routeIn(catalog, window.location),
+    overlay: null,
+    toast: null,
+    sequence: [],
+  });
+
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const write = (mode: "pushState" | "replaceState", href: string) => {
+    clearTimeout(pending);
+    pending = undefined;
+    try {
+      window.history[mode](null, "", href);
+    } catch {
+      // Safari's rate limit: the page is shown, and the next write catches the address up.
+    }
+  };
+
+  const actions: ExplorerActions = {
+    navigate(change, { replace = false } = {}) {
+      const next = { ...store.get().route, ...change };
+      const href = hrefFor(next);
+      if (replace) {
+        clearTimeout(pending);
+        pending = setTimeout(() => write("replaceState", href), REPLACE_DELAY);
+        store.set({ route: next });
+        return;
+      }
+      // A replacement still waiting belongs to the entry being left.
+      if (pending) write("replaceState", hrefFor(store.get().route));
+      if (href !== window.location.pathname + window.location.search) {
+        write("pushState", href);
+      }
+      store.set({ route: next, overlay: null });
+    },
+    openObject(id, options = {}) {
+      const type = getType(catalog.graph, id);
+      if (!type) return;
+      actions.navigate({ open: openObject(type, id, options) }, options);
+    },
+    setOverlay: (overlay) => store.set({ overlay }),
+    toast: (text) =>
+      store.set(({ toast }) => ({
+        toast: { text, nonce: (toast?.nonce ?? 0) + 1 },
+      })),
+    setSequence: (sequence) => store.set({ sequence }),
+  };
+  return { catalog, store, actions };
+}
+
+export function ExplorerProvider({
+  catalog,
+  children,
+}: {
+  catalog: Catalog;
+  children: ReactNode;
+}) {
+  const [value] = useState(() => createExplorer(catalog));
+
+  useEffect(() => {
+    const onPop = () =>
+      value.store.set({
+        route: routeIn(catalog, window.location),
+        overlay: null,
+      });
+    window.addEventListener("popstate", onPop);
+    // The search index is built a slice at a time while the browser is idle.
+    const warming = new AbortController();
+    void idle().then(() =>
+      warming.signal.aborted
+        ? undefined
+        : warmSearch(catalog.search, warming.signal),
+    );
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      warming.abort();
+    };
+  }, [catalog, value]);
+
+  return <ExplorerContext value={value}>{children}</ExplorerContext>;
+}
+
+function useExplorerContext(): ExplorerContextValue {
+  const context = use(ExplorerContext);
+  if (!context) {
+    throw new Error("Explorer hooks must be used within ExplorerProvider");
+  }
+  return context;
+}
+
+export function useCatalog(): Catalog {
+  return useExplorerContext().catalog;
+}
+
+export function useExplorerActions(): ExplorerActions {
+  return useExplorerContext().actions;
+}
+
+/** Subscribe to one slice of the state. */
+export function useExplorer<T>(selector: (state: ExplorerState) => T): T {
+  return useStoreSlice(useExplorerContext().store, selector);
+}
+
+/** The store itself, for reads in event handlers and effects. */
+export function useExplorerStore(): Store<ExplorerState> {
+  return useExplorerContext().store;
+}
+
+/** A click the browser should keep: a new tab, a new window, a download. */
+function isModified(event: MouseEvent): boolean {
+  return (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  );
+}
+
+/**
+ * A link inside the explorer: a real address, opened without a page load. What is left out
+ * stays as it is, as in `navigate`.
+ */
+export function RouteLink({
+  view,
+  open,
+  onClick,
+  children,
+  ...props
+}: { view?: View; open?: Open | null } & Omit<ComponentProps<"a">, "href">) {
+  const { navigate } = useExplorerActions();
+  const route = useExplorer((s) => s.route);
+  const to: Route = {
+    view: view ?? route.view,
+    open: open === undefined ? route.open : open,
+  };
+  return (
+    <a
+      {...props}
+      href={hrefFor(to)}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || isModified(event)) return;
+        event.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** A link that opens an object beside the current view. */
+export function ObjectLink({
+  id,
+  tab,
+  line,
+  ...props
+}: {
+  id: string;
+  tab?: ObjectTab;
+  line?: number | null;
+} & Omit<ComponentProps<typeof RouteLink>, "open" | "view" | "id">) {
+  const type = getType(useCatalog().graph, id);
+  // An id the corpus lacks has no page: its text stays, without a link.
+  if (!type) return <span>{props.children}</span>;
+  return <RouteLink {...props} open={openObject(type, id, { tab, line })} />;
+}
+
+/** Copy text and say so, or say that the browser refused. */
+export function useCopy(): (text: string, done: string) => void {
+  const { toast } = useExplorerActions();
+  return (text, done) => {
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => toast(done))
+      .catch(() => toast("The browser did not allow copying"));
+  };
+}

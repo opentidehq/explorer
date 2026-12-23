@@ -3,7 +3,6 @@
 import { lazy, Suspense } from "react";
 import type { Components } from "react-markdown";
 import { safeMarkdownHref } from "@/lib/opentide/safe-href";
-import { cn } from "@/lib/utils";
 
 // Markdown only renders once an object is open; keep its parser out of the first load.
 const ReactMarkdown = lazy(() => import("react-markdown"));
@@ -29,8 +28,8 @@ export function Markdown({
   className?: string;
 }) {
   return (
-    <div className={cn("markdown", className)}>
-      <Suspense fallback={<p className="whitespace-pre-wrap">{children}</p>}>
+    <div className={className ? `prose ${className}` : "prose"}>
+      <Suspense fallback={<p className="prose-plain">{children}</p>}>
         <ReactMarkdown components={components}>{children}</ReactMarkdown>
       </Suspense>
     </div>

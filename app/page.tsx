@@ -1,5 +1,6 @@
-import { ExplorerApp } from "@/components/explorer/explorer-app";
+import { ExplorerApp } from "@/components/shell/explorer-app";
+import { siteName } from "./open-graph";
 
-export default function HomePage() {
-  return <ExplorerApp />;
+export default function LibraryRoute() {
+  return <ExplorerApp title={siteName()} />;
 }

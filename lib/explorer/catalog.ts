@@ -5,7 +5,7 @@ import {
   resolveObjectTechniques,
   type AttackCoverage,
 } from "@/lib/graph/attack-mapping";
-import { getThreatKillchain } from "@/lib/graph/killchain-grouping";
+import { getThreatKillchain } from "@/lib/graph/killchain";
 import { threatsWithRules } from "@/lib/opentide/coverage";
 import { enrichBundle } from "@/lib/opentide/enrich-bundle";
 import {

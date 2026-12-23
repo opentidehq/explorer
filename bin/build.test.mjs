@@ -292,8 +292,8 @@ describe("runNode", () => {
 });
 
 describe("stageApp", () => {
-  const appFiles = ["app", "components", "lib", "public"];
-  const configFiles = ["next.config.ts", "postcss.config.mjs", "tsconfig.json"];
+  const appFiles = ["app", "components", "lib", "public", "styles"];
+  const configFiles = ["next.config.ts", "tsconfig.json"];
 
   /** @param {string} root */
   function fakePackage(root) {
