@@ -334,11 +334,6 @@ describe("stageApp", () => {
     );
   });
 
-  it("is a repository root to Tailwind, which would else scan node_modules", () => {
-    const { app } = stageApp(fakePackage(tempDir()));
-    expect(fs.existsSync(path.join(app, ".git"))).toBe(true);
-  });
-
   it("copies an installed package's app beside its node_modules", () => {
     const install = tempDir();
     const pkg = fakePackage(

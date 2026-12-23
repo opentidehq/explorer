@@ -41,7 +41,7 @@
     "CHANGELOG.md",
     "!public/data/*.json",
     "!**/*.test.*",
-    "!**/test-fixtures.ts"
+    "!**/*-fixtures.ts"
   ],
   "packageManager": "pnpm@9.15.4",
   "engines": {

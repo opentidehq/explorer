@@ -315,10 +315,6 @@ export function stageApp(packageRoot) {
   // A build directory, never source: keep it out of the project's git status.
   fs.writeFileSync(path.join(work, ".gitignore"), "*\n");
   const app = fs.mkdtempSync(path.join(work, "build-"));
-  // Tailwind looks for class names in whatever git does not ignore, and falls back to
-  // everything, node_modules included, in a folder ignored whole: twice the stylesheet. It
-  // stops looking for .gitignore files at a repository's root, so make this look like one.
-  fs.mkdirSync(path.join(app, ".git"));
 
   // A checkout's public/data is another corpus's, from `pnpm dev`.
   const ownData = path.join(packageRoot, "public", "data");
