@@ -55,7 +55,8 @@ export function zoomed(
   };
 }
 
-const MARGIN: Point = { x: 24, y: 24 };
+/** Room at the edges; at the sides also for the handles beside the outermost boxes. */
+export const MARGIN: Point = { x: 32, y: 24 };
 
 /** All of a box in the middle of the screen, no larger than `max`. */
 export function fitted(
@@ -87,9 +88,13 @@ export function centred(point: Point, size: Size, zoom: number): Viewport {
   };
 }
 
+/** `on` is well in sight, not at the far edge, up to this part of the screen. */
+const WELL_IN = 0.75;
+
 /**
- * The view on something that may be larger than the screen: all of it when it stays legible,
- * else `on` with as much around it as there is room for.
+ * The view on something that may be larger than the screen: all of it when it stays legible.
+ * Else it is read from its start, as long as `on` is well in sight there, or `on` stands in
+ * the middle.
  */
 export function legible(
   bounds: Box,
@@ -99,7 +104,7 @@ export function legible(
 ): Viewport {
   const all = fitted(bounds, size, { min: 0.01, max: 1 });
   const zoom = Math.max(least, all.zoom);
-  /** One axis: the middle when all of it fits, else `on` in the middle but no empty edge. */
+  /** One axis of it, without an empty edge. */
   const along = (
     start: number,
     length: number,
@@ -111,10 +116,13 @@ export function legible(
     if (length * zoom <= room - 2 * margin) {
       return room / 2 - (start + length / 2) * zoom;
     }
+    const middle = (own + ownLength / 2) * zoom;
+    const first = margin - start * zoom;
+    if (first + middle <= room * WELL_IN) return first;
     return clamp(
-      room / 2 - (own + ownLength / 2) * zoom,
+      room / 2 - middle,
       room - margin - (start + length) * zoom,
-      margin - start * zoom,
+      first,
     );
   };
   return {

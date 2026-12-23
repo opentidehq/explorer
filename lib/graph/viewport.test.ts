@@ -54,9 +54,12 @@ describe("the view on a drawing", () => {
     expect(toScreen(view, { x: 2500, y: 120 }).x).toBeCloseTo(500);
     // All of its height fits, so that is in the middle.
     expect(toScreen(view, { x: 0, y: 150 }).y).toBeCloseTo(300);
-    // At the drawing's edge there is no use in showing what is beyond.
-    const first = legible(wide, box(0, 100, 200, 40), SIZE, 0.8);
-    expect(toScreen(first, { x: 0, y: 0 }).x).toBeCloseTo(24);
+    // Read from its start while what matters is well in sight there,
+    const first = legible(wide, box(700, 100, 200, 40), SIZE, 0.8);
+    expect(toScreen(first, { x: 0, y: 0 }).x).toBeCloseTo(32);
+    // and at its end there is no use in showing what is beyond.
+    const last = legible(wide, box(4800, 100, 200, 40), SIZE, 0.8);
+    expect(toScreen(last, { x: 5000, y: 0 }).x).toBeCloseTo(1000 - 32);
   });
 
   it("moves no further than it takes to show a box", () => {

@@ -4,6 +4,7 @@
  * only a colour on blue. Names stand on white cards.
  */
 .gr-place {
+  container: place / inline-size;
   position: relative;
   flex: 1;
   display: flex;
@@ -340,6 +341,16 @@
   background: #fff;
   color: var(--blue);
 }
+@container place (max-width: 480px) {
+  .gr-key {
+    gap: 0;
+    font-size: 12px;
+  }
+  .gr-key button {
+    gap: 4px;
+    padding: 0 5px;
+  }
+}
 .gr-minimap {
   position: absolute;
   z-index: 2;
@@ -439,6 +450,9 @@
 }
 .gr-by {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 13px;
 }
 
@@ -722,6 +736,7 @@
   font-size: 13.5px;
 }
 .gr-pick {
+  min-width: 92px;
   max-width: 250px;
 }
 .gr-picker .lib-values {
@@ -763,14 +778,36 @@
 }
 
 /* Less room ----------------------------------------------------------------------------------- */
+/* All the legend in sight: the links, or what their colours mean, in a row of their own. */
+@container view (min-width: 640px) and (max-width: 1230px) {
+  .gr-legend {
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding-block: 5px;
+  }
+  .gr-legend > .spacer {
+    display: none;
+  }
+  .gr-by {
+    order: 1;
+    margin-left: auto;
+  }
+  .gr-legend > .gr-switches:not(:nth-child(2)),
+  .gr-lines {
+    order: 2;
+    flex: 1 0 100%;
+  }
+  .gr-lines {
+    min-height: 28px;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
 @container view (max-width: 900px) {
   .gr-tools .wv-filter {
     flex: 1 1 120px;
     width: 120px;
     max-width: 260px;
-  }
-  .gr-by {
-    display: none;
   }
   .gr-pick {
     max-width: 190px;
@@ -819,19 +856,11 @@
     display: none;
   }
   .gr-bar {
+    gap: 0;
     height: 44px;
-  }
-  .gr-bar {
-    gap: 0;
-  }
-  .gr-key {
-    gap: 0;
-    font-size: 12px;
   }
   .gr-key button {
     min-height: 40px;
-    gap: 4px;
-    padding: 0 5px;
   }
   .gr-minimap {
     display: none;

@@ -100,12 +100,6 @@ export function useShortcuts() {
           });
           return true;
         case "g":
-          if (open?.kind === "object") {
-            actions.navigate(inGraph("around", open.id, isNarrow()));
-          } else if (view.page === "library") {
-            actions.navigate({ view: foundInGraph(view), open: null });
-          } else return false;
-          return true;
         case "p": {
           const at =
             open?.kind === "object"
@@ -113,8 +107,12 @@ export function useShortcuts() {
               : view.page === "graph"
                 ? view.at
                 : null;
-          if (at === null) return false;
-          actions.navigate(inGraph("paths", at, isNarrow()));
+          if (at !== null) {
+            const mode = key === "g" ? "around" : "paths";
+            actions.navigate(inGraph(mode, at, isNarrow()));
+          } else if (key === "g" && view.page === "library") {
+            actions.navigate({ view: foundInGraph(view), open: null });
+          } else return false;
           return true;
         }
         default: {

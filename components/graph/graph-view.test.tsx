@@ -125,6 +125,7 @@ describe("the neighbours of an object", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     await tap(fold);
     await isDrawn("t1 t2 t3 t5");
+    await waitFor(() => expect(address()).toBe(around("t2")));
   });
 
   it("are walked with the arrows, and unfolded with Space", async () => {
@@ -145,6 +146,7 @@ describe("the neighbours of an object", () => {
     await press("ArrowRight");
     await press(" ");
     await isDrawn("o1 t1 t2 t3 t4 t5");
+    await isAt(`nodes=${shortId(idOf("t3"))}`);
   });
 
   it("are the kinds the legend has on", async () => {
@@ -158,6 +160,7 @@ describe("the neighbours of an object", () => {
     await isAt("hide=enables");
     await tap(screen.getByRole("button", { name: "Objectives" }));
     await isDrawn("t2 t3");
+    await isAt("hide=objective.enables");
   });
 
   it("say so when there are none", async () => {
@@ -279,6 +282,7 @@ describe("the whole library", () => {
     await waitFor(() =>
       expect(document.querySelectorAll(".gr-label")).toHaveLength(6),
     );
+    await isAt("hide=signal.rule");
   });
 
   it("makes stand out what a search of the library finds", async () => {
@@ -301,7 +305,7 @@ describe("the whole library", () => {
 });
 
 describe("the ways into the graph", () => {
-  it("are G for what is open, or for a search, and P for its paths", async () => {
+  it("are G for what is open, and P for its paths", async () => {
     openWindow(library(), `/threats/${idOf("t2")}/`);
     await screen.findByText(`Opened ${idOf("t2")}`);
     await press("g", document.body);
@@ -313,12 +317,24 @@ describe("the ways into the graph", () => {
     );
   });
 
-  it("are a link in the library, beside what is searched", async () => {
-    openWindow(library(), "/?q=t3");
-    await tap(await screen.findByRole("link", { name: /In the graph/ }));
-    await drawing("Every chain of the library");
-    expect(address()).toBe("/graph/?q=t3");
+  it("lead from its paths back to its neighbours with nothing open", async () => {
+    openWindow(library(), paths(`at=${idOf("t2")}`));
+    await drawing("Attack paths through t2");
+    await press("g", document.body);
+    await drawing("Around t2");
+    expect(address()).toBe(around("t2"));
   });
+
+  it.each(["the link beside the search", "G"])(
+    "take what the library is searched for along: %s",
+    async (way) => {
+      openWindow(library(), "/?q=t3");
+      const link = await screen.findByRole("link", { name: /In the graph/ });
+      await (way === "G" ? press("g", document.body) : tap(link));
+      await drawing("Every chain of the library");
+      expect(address()).toMatch(/^\/graph\/\?q=t3/);
+    },
+  );
 });
 
 describe("on a narrow window", () => {

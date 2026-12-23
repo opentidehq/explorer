@@ -29,6 +29,7 @@ import {
   centred,
   fitted,
   legible,
+  MARGIN,
   revealing,
   toDrawing,
   toScreen,
@@ -64,7 +65,9 @@ export interface StageLink {
 export type Pointed = { node: string } | { link: string };
 
 /** Legible at this zoom and no smaller: a drawing that does not fit is moved, not shrunk. */
-export const LEAST = 0.86;
+const LEAST = 0.86;
+/** How wide a drawing may be to stand in a view of this width whole, and legible. */
+export const roomFor = (width: number) => (width - 2 * MARGIN.x) / LEAST;
 /** A path that is followed is seen as a whole rather: its steps are in the list too. */
 const LEAST_FOLLOWED = 0.62;
 const ZOOM = { min: 0.12, max: 2 };

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   CardStage,
-  LEAST,
+  roomFor,
   type Pointed,
   type Scene,
   type StageLink,
@@ -280,12 +280,13 @@ export function AroundView({
   const layout = useMemo(() => {
     const columns = [...model.nodes.values()].map(({ column }) => column);
     const across = Math.max(...columns) - Math.min(...columns) + 1;
-    const gapX = room.width < 760 ? 52 : 66;
-    // Wide enough for a name in one line where there is room. Not by the number of columns:
-    // opening an object would make all of them narrower.
+    // As wide as a name in one line needs, or narrower so that all columns are in sight.
+    const widthWith = (gap: number) =>
+      (roomFor(room.width) - (across - 1) * gap) / across;
+    const gapX = widthWith(66) < 200 ? 48 : 66;
     const width = Math.min(
       room.width < 1000 ? 226 : 264,
-      Math.max(168, (room.width / LEAST - 56 - (across - 1) * gapX) / across),
+      Math.max(168, widthWith(gapX)),
     );
     return aroundLayout(model, {
       width: Math.round(width),

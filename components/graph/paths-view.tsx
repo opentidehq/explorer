@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   CardStage,
-  LEAST,
+  roomFor,
   type Pointed,
   type Scene,
   type StageLink,
@@ -166,7 +166,7 @@ export function PathsView({
     const width = Math.round(
       Math.min(
         250,
-        Math.max(164, (room.width / LEAST - 56 - (across - 1) * gapX) / across),
+        Math.max(164, (roomFor(room.width) - (across - 1) * gapX) / across),
       ),
     );
     return levelWith(

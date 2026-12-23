@@ -207,8 +207,8 @@ export function GraphToolbar({
         <Legend view={view} counts={counts} />
         <span className="spacer" />
         {view.mode === "around" ? null : (
-          <>
-            <span className="mut gr-by">Caught by</span>
+          <div className="gr-by">
+            <span className="mut">Caught by</span>
             <Segments
               label="What catches an attack"
               value={view.caught}
@@ -220,7 +220,7 @@ export function GraphToolbar({
                 navigate({ view: { ...view, caught } }, { replace: true })
               }
             />
-          </>
+          </div>
         )}
       </div>
     </div>
