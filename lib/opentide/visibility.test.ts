@@ -6,7 +6,12 @@ import {
   matchesLogSource,
   normalizeTlp,
   normalizeVisibility,
+  objectsOfSource,
+  showsTelemetry,
+  sortTelemetry,
+  telemetryRows,
   visibilityOverview,
+  type TelemetryShow,
 } from "@/lib/opentide/visibility";
 import { VISIBILITY_FIXTURE } from "@/lib/opentide/test-fixtures";
 
@@ -117,5 +122,80 @@ describe("what uses a log source", () => {
       ),
     ).toBe(true);
     expect(matchesLogSource({ name: "X" }, "audit")).toBe(false);
+  });
+});
+
+describe("telemetry rows", () => {
+  const visibility = normalizeVisibility({
+    ...VISIBILITY_FIXTURE,
+    undeclared: [
+      ...VISIBILITY_FIXTURE.undeclared,
+      { system: "", name: "CloudTrail", rules: ["rule-3"] },
+    ],
+    unknown_signal_sources: [
+      { name: "CloudTrail", objectives: ["objective-2"] },
+      { name: "Proxy logs", objectives: ["objective-2"] },
+    ],
+  })!;
+  const rows = telemetryRows(visibility);
+  const names = (list: typeof rows) => list.map((row) => row.name);
+
+  it("puts declared, read and only named log sources in one list, each once", () => {
+    expect(rows.map(({ key, status }) => `${key} ${status}`)).toEqual([
+      "sentinel:SecurityEvent declared",
+      "sentinel:Contoso_Audit_CL declared",
+      "splunk:WinEventLog:Security declared",
+      "sentinel:SigninLogs undeclared",
+      ":CloudTrail undeclared",
+      ":Proxy logs named",
+    ]);
+    // Read by a rule and named by a signal: one log source nobody declared.
+    expect(rows[4]).toMatchObject({
+      rules: ["rule-3"],
+      objectives: ["objective-2"],
+    });
+  });
+
+  it("answers what is not declared, not used and without columns", () => {
+    const shown = (show: TelemetryShow) =>
+      names(rows.filter((row) => showsTelemetry(show, row)));
+    expect(shown("undeclared")).toEqual([
+      "SigninLogs",
+      "CloudTrail",
+      "Proxy logs",
+    ]);
+    expect(shown("unused")).toEqual(["Contoso_Audit_CL"]);
+    expect(shown("no-columns")).toEqual([
+      "Contoso_Audit_CL",
+      "WinEventLog:Security",
+    ]);
+    expect(shown("all")).toHaveLength(6);
+  });
+
+  it("sorts what needs declaring first, and by any column", () => {
+    expect(
+      names(sortTelemetry(rows, { key: "status", descending: false })),
+    ).toEqual([
+      "CloudTrail",
+      "SigninLogs",
+      "Proxy logs",
+      "SecurityEvent",
+      "WinEventLog:Security",
+      "Contoso_Audit_CL",
+    ]);
+    expect(
+      names(sortTelemetry(rows, { key: "name", descending: true }))[0],
+    ).toBe("WinEventLog:Security");
+    expect(
+      names(sortTelemetry(rows, { key: "signals", descending: true }))[0],
+    ).toBe("WinEventLog:Security");
+  });
+
+  it("lists what uses a log source once, rules first", () => {
+    expect(objectsOfSource(rows[2]!)).toEqual([
+      "rule-1",
+      "signal-1",
+      "objective-1",
+    ]);
   });
 });

@@ -1,1 +1,104 @@
-/* The telemetry page. */
+/* The log sources, and one of them in the pane. */
+.tel-table {
+  --cols: minmax(240px, 1fr) minmax(130px, 220px) 104px 66px 58px 62px 80px;
+}
+.td-name:has(.tel-what) {
+  gap: 12px;
+}
+.tel-table .cover {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tel-what {
+  font-size: 13px;
+  color: var(--mut);
+}
+.tel-system {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.tel-status[data-status="undeclared"],
+.tel-status[data-status="named"],
+.tel-verdict[data-status="undeclared"],
+.tel-verdict[data-status="named"],
+.tel-warn {
+  color: var(--redt);
+}
+.tr[aria-current] :is(.tel-status, .tel-warn) {
+  color: #fff;
+}
+.tel-verdict {
+  font-weight: 560;
+}
+.tlp {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--s);
+  background: #000;
+  color: #ff2b2b;
+  font: 600 12px/20px var(--mono);
+  white-space: nowrap;
+}
+.tlp[data-tlp="clear"] {
+  color: #fff;
+}
+.tlp[data-tlp="green"] {
+  color: #33ff00;
+}
+.tlp[data-tlp^="amber"] {
+  color: #ffc000;
+}
+.wv-note {
+  flex: none;
+  padding: 7px var(--gut);
+  border-bottom: 1px solid var(--line);
+  background: var(--wash);
+  font-size: 13px;
+}
+.tel-columns {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+.tel-columns th {
+  padding: 5px 12px 5px 0;
+  font-weight: 400;
+  color: var(--mut);
+}
+.tel-columns td {
+  padding: 5px 12px 5px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+@container view (max-width: 860px) {
+  .tel-table {
+    --cols: minmax(0, 1fr) 120px 96px 48px 56px 74px;
+  }
+  .tel-table .td-columns,
+  .tel-what {
+    display: none;
+  }
+}
+@container view (max-width: 700px) {
+  .tel-table {
+    --cols: minmax(0, 1fr) 150px 92px 44px;
+  }
+  .tel-table :is(.td-signals, .td-objectives) {
+    display: none;
+  }
+}
+@container view (max-width: 480px) {
+  .tel-table {
+    --cols: minmax(0, 1fr) 92px 44px;
+  }
+  .tel-table .td-system {
+    display: none;
+  }
+}

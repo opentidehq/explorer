@@ -1,1 +1,419 @@
-/* The coverage page. */
+/* Shared by the coverage, telemetry and checks views (components/ui) ------------------------ */
+.wv-tools {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-block: 5px;
+}
+.wv-tools .seg > [aria-pressed="true"] {
+  --mut: #dfe6ff;
+}
+.wv-filter {
+  width: 220px;
+}
+.wv-select {
+  width: auto;
+  max-width: 200px;
+  padding-right: 6px;
+}
+/* Rows are placed by number: only those in sight are in the page. */
+.wv-rows {
+  position: relative;
+}
+.wv-rows > * {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--at) * var(--row));
+}
+.wv-group {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  padding: 0 var(--gut);
+  background: var(--wash);
+  border-bottom: 1px solid var(--line);
+}
+.table .num {
+  text-align: right;
+}
+.table-head .num button {
+  flex-direction: row-reverse;
+}
+.wv-zero {
+  opacity: 0.5;
+}
+.td-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.td-name code {
+  margin-right: 5px;
+}
+
+/* The panes of a technique and of a log source --------------------------------------------- */
+/* As the object's pane: the name belongs to the row of tools over it. */
+.vp-head {
+  border-bottom: 0;
+}
+.vp-title {
+  padding: 2px var(--gut) 0;
+  font-size: 17px;
+  font-weight: 640;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.vp-mono {
+  font-family: var(--mono);
+  font-size: 16px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.vp-body {
+  padding: 8px var(--gut) 40px;
+}
+.vp-verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-facts {
+  margin-top: 12px;
+  display: grid;
+  gap: 3px;
+}
+.vp-facts > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+.vp-facts dt {
+  color: var(--mut);
+}
+.vp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.vp-links svg {
+  width: 10px;
+  height: 10px;
+}
+.vp-prose {
+  margin-top: 14px;
+  max-width: 72ch;
+}
+.vp-prose > * + * {
+  margin-top: 8px;
+}
+.vp-section {
+  margin-top: 20px;
+}
+.vp-section > h2 {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.vp-section > .btn {
+  margin-top: 8px;
+}
+.vp-rows > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vp-rows a {
+  text-decoration: none;
+}
+.vp-rows > li:has(a):hover {
+  background: var(--wash);
+}
+.vp-rows a code {
+  margin-right: 5px;
+}
+.vp-rows a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.vp-rows a:focus-visible {
+  outline: 0;
+}
+.vp-rows a:focus-visible::before {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+.vp-detail {
+  margin-left: auto;
+  padding-left: 10px;
+  font-size: 13px;
+  color: var(--mut);
+  text-align: right;
+}
+/* A field's path stays on one line where there is room for it beside the name. */
+@container pane (min-width: 560px) {
+  .vp-detail {
+    flex: none;
+    max-width: 50%;
+  }
+}
+.vp-none {
+  padding-top: 7px;
+  color: var(--mut);
+}
+
+/* The matrix ------------------------------------------------------------------------------- */
+.cov-matrix {
+  --column: 100px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tactics), minmax(var(--column), 200px));
+  align-content: start;
+  gap: 0 4px;
+  padding: 0 var(--gut) 16px;
+  scroll-padding: 60px 16px 16px;
+}
+/* Wide enough for all of Enterprise at once, in narrower columns. */
+@container view (min-width: 1360px) {
+  .cov-matrix {
+    --column: 82px;
+    gap: 0 3px;
+    padding-inline: 12px;
+  }
+}
+.cov-column {
+  /* The headings line up: as tall as the longest of them. */
+  display: contents;
+}
+.cov-head {
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.cov-head button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 8px 2px 6px;
+}
+.cov-head button:hover .cov-tactic {
+  text-decoration: underline;
+}
+.cov-tactic {
+  letter-spacing: -0.01em;
+  /* The soft hyphens of `hyphenated` only: a dictionary's breaks read worse. */
+  hyphens: manual;
+}
+.cov-count {
+  margin-top: auto;
+  padding-top: 3px;
+  font-weight: 400;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+.cov-count b {
+  color: var(--ink);
+}
+.cov-bar {
+  display: flex;
+  height: 4px;
+  margin-top: 4px;
+  background: var(--line);
+}
+.cov-bar i {
+  background: var(--sun);
+}
+.cov-bar s {
+  background: var(--red);
+}
+.cov-column > ul {
+  grid-row: 2;
+  display: grid;
+  gap: 3px;
+  align-content: start;
+}
+.cov-subs {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 3px 7px;
+}
+.cov-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--s);
+  font-size: 11.5px;
+  line-height: 1.22;
+  letter-spacing: -0.008em;
+  hyphens: manual;
+}
+.cov-link {
+  text-decoration: none;
+  font-weight: 540;
+}
+.cov-link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+}
+.cov-link:focus-visible {
+  outline: 0;
+}
+.cov-link:focus-visible::before {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+.cov-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 5px;
+  margin-top: 2px;
+}
+.cov-foot code {
+  font-size: 10.5px;
+  letter-spacing: -0.03em;
+}
+.cov-cell[data-level="none"] {
+  border-color: var(--line);
+  color: var(--mut);
+}
+.cov-cell[data-level="gap"],
+.cov-key[data-weight="1"] {
+  background: #fbd9d5;
+}
+.cov-cell[data-level="gap"][data-weight="2"],
+.cov-key[data-weight="2"] {
+  background: #f4a49c;
+}
+.cov-cell[data-level="gap"][data-weight="3"] {
+  background: var(--redt);
+  color: #fff;
+}
+.cov-key[data-weight="3"] {
+  background: var(--redt);
+}
+.cov-key[data-level="gap"]:not([data-weight]) {
+  background: var(--red);
+}
+.cov-cell[data-weight="3"] .cov-key {
+  border-color: #fff;
+}
+.cov-cell[data-level="described"],
+.cov-key[data-level="described"] {
+  background: #ffedaa;
+}
+.cov-cell[data-level="rule"],
+.cov-key[data-level="rule"] {
+  background: var(--sun);
+}
+.cov-cell:hover {
+  border-color: var(--ink);
+}
+.cov-cell[data-open] {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+}
+/* Over the cell's own link. */
+.cov-toggle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 16px;
+  margin: -2px -3px;
+  padding: 2px 3px;
+  border-radius: 3px;
+  font-size: 10.5px;
+}
+.cov-toggle:not(:disabled):hover {
+  outline: 1px solid currentColor;
+}
+.cov-hide {
+  text-decoration: underline;
+}
+.cov-key {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1px solid rgb(0 20 137 / 0.55);
+}
+.cov-unused {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+}
+.cov-legend {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 5px var(--gut);
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.cov-legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cov-legend .cov-key + .cov-key {
+  margin-left: -2px;
+}
+
+/* The same techniques, ranked --------------------------------------------------------------- */
+.cov-list {
+  --cols: minmax(220px, 1.6fr) minmax(120px, 1fr) 68px 84px 66px 56px;
+}
+.cov-gaps {
+  --cols: minmax(220px, 1.6fr) minmax(120px, 1fr) 68px;
+}
+@container view (max-width: 860px) {
+  .cov-list {
+    --cols: minmax(0, 1fr) 62px 78px 60px 48px;
+  }
+  .cov-gaps {
+    --cols: minmax(0, 1.5fr) minmax(0, 1fr) 62px;
+  }
+  .cov-list:not(.cov-gaps) .td-tactics {
+    display: none;
+  }
+}
+@container view (max-width: 640px) {
+  .wv-filter {
+    flex: 1 1 130px;
+  }
+  .cov-legend {
+    display: none;
+  }
+}
+@container view (max-width: 560px) {
+  .cov-list {
+    --cols: minmax(0, 1fr) 62px 48px;
+  }
+  .cov-gaps {
+    --cols: minmax(0, 1fr) 62px;
+  }
+  .cov-list :is(.td-tactics, .td-objective, .td-signal) {
+    display: none;
+  }
+}
