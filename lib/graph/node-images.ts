@@ -14,7 +14,7 @@ export interface GraphPalette {
   types: Record<GraphNodeKind, string>;
 }
 
-export const FALLBACK_PALETTE: GraphPalette = {
+const FALLBACK_PALETTE: GraphPalette = {
   panel: "#ffffff",
   ink: "#0a0a0c",
   subtle: "#52525b",

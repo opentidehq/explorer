@@ -1,3 +1,4 @@
+import { encodePath } from "@/lib/opentide/safe-href";
 import type { BundleObjectSummary } from "@/lib/opentide/types";
 
 /**
@@ -10,7 +11,7 @@ export function objectUri(
 ): string {
   const path = summary.path?.replace(/^\/+/, "");
   return path
-    ? `file:///explorer/${path.split("/").map(encodeURIComponent).join("/")}`
+    ? `file:///explorer/${encodePath(path)}`
     : `file:///explorer/objects/${summary.type}s/${summary.uuid}.yaml`;
 }
 

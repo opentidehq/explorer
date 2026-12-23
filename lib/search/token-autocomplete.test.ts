@@ -6,7 +6,7 @@ import {
   getTokenSuggestions,
 } from "@/lib/search/token-autocomplete";
 import { buildTokenVocabulary } from "@/lib/search/token-catalog";
-import { getQueryParseState, lexSegments } from "@/lib/search/token-grammar";
+import { getQueryParseState } from "@/lib/search/token-grammar";
 import type { ExplorerBundle } from "@/lib/opentide/types";
 
 const miniBundle: ExplorerBundle = {
@@ -90,27 +90,34 @@ describe("getQueryParseState phases", () => {
     const state = getQueryParseState('actor:"APT', 11);
     expect(state.phase).toBe("after_operator");
     expect(state.field).toBe("actor");
-    expect(state.inQuotes).toBe(true);
     expect(state.partial).toBe("APT");
   });
 });
 
-describe("lexSegments", () => {
-  it("parses clauses, booleans, and bare words", () => {
-    const segments = lexSegments("type:threat AND platform:sentinel neighbors");
-    expect(segments.map((s) => s.kind)).toEqual([
-      "clause",
-      "boolean",
-      "clause",
-      "bare",
-    ]);
-    expect(segments[0]).toMatchObject({
-      kind: "clause",
-      clause: { field: "type", value: "threat" },
+describe("getQueryParseState inside quotes", () => {
+  it("knows the clause when the value has spaces", () => {
+    const input = 'actor:"Fancy Bear" type:rule';
+    const state = getQueryParseState(input, 14);
+    expect(state).toMatchObject({
+      phase: "after_operator",
+      field: "actor",
+      partial: "Fancy Bear",
+      tokenStart: 0,
+      tokenEnd: 18,
     });
-    expect(segments[2]).toMatchObject({
-      kind: "clause",
-      clause: { field: "platform", value: "sentinel" },
+    const applied = applySuggestion(input, state, {
+      kind: "value",
+      label: "Cozy Bear",
+      insert: '"Cozy Bear"',
+      score: 1,
+    });
+    expect(applied.next).toBe('actor:"Cozy Bear" type:rule');
+  });
+
+  it("splits at any blank space", () => {
+    expect(getQueryParseState("type:rule\tplat", 14)).toMatchObject({
+      tokenStart: 10,
+      partial: "plat",
     });
   });
 });

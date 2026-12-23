@@ -173,7 +173,9 @@ node bin/opentide-explorer.mjs build --exports-dir ../library/.opentide/exports
   implement them, in three columns. Threats with an objective come first; the rest are the gaps.
   Selecting an object pulls its chain to the top and draws connectors across the columns.
 - **ATT&CK** — Enterprise, ICS and Mobile matrices as a heatmap: techniques filled by how many
-  objectives, signals and rules detect them, threat-only techniques marked as gaps.
+  objectives, signals and rules detect them, threat-only techniques marked as gaps. A technique
+  counts on its own, not with its sub-techniques, and a share is always of one matrix, here as in
+  the overview.
 - **Visibility** — the telemetry a corpus declares and how its detections use it, when the corpus
   exported it (`opentide generate explorer --include-visibility`): tiles for log sources, those
   without columns, those no detection uses and datasets rules read that no log source declares;
@@ -188,7 +190,9 @@ node bin/opentide-explorer.mjs build --exports-dir ../library/.opentide/exports
   match; `AND` requires both sides (`technique:T1059 AND technique:T1003`) and `OR` either
   (`type:threat OR platform:splunk`), with `AND` binding tighter; only capitals join, and a
   lowercase `and`/`or` is skipped. Quotes keep a phrase whole
-  (`"command and control"`). Reach and deployment are clauses too (`reach:chains`,
+  (`"command and control"`), and case and accents do not matter. A value the corpus has means that
+  value (`platform:sentinel` is not `sentinel_one`); any other matches the values that contain it,
+  and an actor answers to its names and aliases (`actor:APT28`). Reach and deployment are clauses too (`reach:chains`,
   `deploy:staging`), set by the rail's reach control; `deploy:` follows where a rule runs, while
   `status:` matches the status an object shows; any other word is text, as is a clause whose
   value means nothing for its field (`type:rules`). ⌘K jumps to any object.

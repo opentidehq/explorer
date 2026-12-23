@@ -1,159 +1,198 @@
-import { SIGNAL_OBJECTIVE_KEY } from "@/lib/opentide/graph";
-import type {
-  BundleObjectSummary,
-  ExplorerBundle,
-  ExplorerSearchIndex,
-  ObjectBody,
-  SearchDocument,
+import { SIGNAL_OBJECTIVE_KEY, idResolver } from "@/lib/opentide/graph";
+import {
+  asArray,
+  asRecord,
+  asStrings,
+  asText,
+  emptyIndex,
+} from "@/lib/opentide/json";
+import {
+  OBJECT_TYPES,
+  type BundleObjectSummary,
+  type BundleSource,
+  type ExplorerBundle,
+  type ModelsIndex,
+  type ObjectBody,
+  type ObjectType,
+  type StagingIndex,
 } from "@/lib/opentide/types";
 
-function embeddedSignalBodies(
-  objectiveId: string,
-  body: ObjectBody,
-): Array<{ uuid: string; body: ObjectBody }> {
-  const objective = body["objective"] as ObjectBody | undefined;
-  const signals = objective?.["signals"];
-  if (!Array.isArray(signals)) return [];
+/**
+ * Embedded signals have no schema of their own: this names their shape for the views, in
+ * bundles whose generator gives them none.
+ */
+const SIGNAL_SCHEMA = "signal::1.0";
 
-  const results: Array<{ uuid: string; body: ObjectBody }> = [];
-  for (const signal of signals) {
-    if (!signal || typeof signal !== "object") continue;
-    const record = signal as ObjectBody;
-    const uuid = record["uuid"];
-    if (typeof uuid !== "string" || !uuid) continue;
-
-    const name =
-      typeof record["name"] === "string" ? record["name"] : "Embedded signal";
-
-    results.push({
-      uuid,
-      body: {
-        ...record,
-        name,
-        metadata: {
-          uuid,
-          schema: "signal::1.0",
-        },
-        [SIGNAL_OBJECTIVE_KEY]: objectiveId,
-      },
-    });
-  }
-  return results;
+function isObjectType(value: unknown): value is ObjectType {
+  return OBJECT_TYPES.includes(value as ObjectType);
 }
 
-function buildSignalSummary(
-  uuid: string,
-  body: ObjectBody,
-  _objectiveId: string,
-): BundleObjectSummary {
-  const entities = body["entities"];
-  const entityList = Array.isArray(entities)
-    ? entities.filter((e): e is string => typeof e === "string")
-    : [];
+/** One summary per object, its fields of the types they claim, or absent. */
+function readSummaries(summaries: unknown): Map<string, BundleObjectSummary> {
+  const byId = new Map<string, BundleObjectSummary>();
+  for (const value of asArray(summaries)) {
+    const summary = asRecord(value);
+    const uuid = asText(summary?.uuid);
+    const type = summary?.type;
+    if (!summary || !uuid || !isObjectType(type) || byId.has(uuid)) continue;
+    const { version, relatedCount } = summary;
+    byId.set(uuid, {
+      uuid,
+      type,
+      name: asText(summary.name) ?? uuid,
+      schema: asText(summary.schema),
+      version: typeof version === "number" ? version : undefined,
+      tlp: asText(summary.tlp),
+      status: asText(summary.status),
+      techniques: asStrings(summary.techniques),
+      actors: asStrings(summary.actors),
+      relatedCount: typeof relatedCount === "number" ? relatedCount : 0,
+      platforms: asStrings(summary.platforms),
+      path: asText(summary.path),
+    });
+  }
+  return byId;
+}
 
+function readStagingIndex(value: unknown): StagingIndex | undefined {
+  const index = asRecord(value);
+  if (!index) return undefined;
+  const deployments = emptyIndex<Record<string, string>>();
+  for (const [uuid, statuses] of Object.entries(
+    asRecord(index.deployments) ?? {},
+  )) {
+    const platforms = emptyIndex<string>();
+    for (const [platform, status] of Object.entries(asRecord(statuses) ?? {})) {
+      if (typeof status === "string") platforms[platform] = status;
+    }
+    deployments[uuid] = platforms;
+  }
+  return {
+    deployments,
+    stagingObjects: asStrings(index.stagingObjects),
+    productionObjects: asStrings(index.productionObjects),
+  };
+}
+
+function readSource(value: unknown): BundleSource | undefined {
+  const source = asRecord(value);
+  const repository = asText(source?.repository);
+  const ref = asText(source?.ref);
+  return repository && ref ? { repository, ref } : undefined;
+}
+
+/**
+ * A signal's body, whoever wrote it: this repository's generator names the objective in
+ * `_objective`, `opentide generate explorer` in `owner`, and an entry read out of its
+ * objective says nothing.
+ */
+function signalBody(
+  id: string,
+  body: ObjectBody,
+  objective?: string,
+): ObjectBody {
+  const { owner, ...rest } = body;
+  const named = rest[SIGNAL_OBJECTIVE_KEY] ?? owner ?? objective;
+  return {
+    ...rest,
+    name: asText(rest.name) ?? "Embedded signal",
+    metadata: {
+      uuid: id,
+      schema: SIGNAL_SCHEMA,
+      ...asRecord(rest.metadata),
+    },
+    ...(named === undefined ? {} : { [SIGNAL_OBJECTIVE_KEY]: named }),
+  };
+}
+
+function signalSummary(uuid: string, body: ObjectBody): BundleObjectSummary {
+  // A signal has a severity, not a deployment status; the generators give it none either.
   return {
     uuid,
     type: "signal",
-    name: String(body["name"] ?? uuid),
-    schema: "signal::1.0",
+    name: asText(body.name) ?? uuid,
+    schema: SIGNAL_SCHEMA,
     techniques: [],
     actors: [],
-    relatedCount: 1 + entityList.length,
+    relatedCount: 1 + asStrings(body.entities).length,
     platforms: [],
-    // A signal has a severity, not a deployment status; the generator gives it none either.
   };
 }
 
-function buildSignalDocument(
-  summary: BundleObjectSummary,
-  body: ObjectBody,
-  objectiveId: string,
-): SearchDocument {
-  const description =
-    typeof body["description"] === "string" ? body["description"] : "";
-  const methodology =
-    typeof body["methodology"] === "string" ? body["methodology"] : "";
-
-  return {
-    id: summary.uuid,
-    uuid: summary.uuid,
-    type: "signal",
-    name: summary.name,
-    techniques: summary.techniques,
-    actors: summary.actors,
-    platforms: summary.platforms,
-    schema: summary.schema ?? "",
-    tlp: summary.tlp ?? "",
-    status: summary.status ?? "",
-    relatedCount: summary.relatedCount,
-    content: [description, methodology, objectiveId, summary.uuid]
-      .filter(Boolean)
-      .join(" ")
-      .slice(0, 4000),
-  };
-}
-
-/** Promote objective-embedded signals into models, summaries, and search docs. */
+/**
+ * The bundle every view reads, from whichever generator wrote it. A corpus is third-party
+ * content, so what is malformed is dropped here, once: after this, every summary has a known
+ * type, a body and a unique id, and every index can be read with any key. Signals embedded in
+ * an objective become objects of their own.
+ */
 export function enrichBundle(bundle: ExplorerBundle): ExplorerBundle {
-  const models = {
-    ...bundle.models,
-    signal: { ...bundle.models.signal },
+  const summaries = readSummaries(bundle.summaries);
+  const types = new Map<string, ObjectType>();
+  const flatIndex = emptyIndex<ObjectBody>();
+  const models: ModelsIndex = {
+    threat: emptyIndex(),
+    objective: emptyIndex(),
+    signal: emptyIndex(),
+    rule: emptyIndex(),
   };
-  const flatIndex = { ...bundle.flatIndex };
-  const signals = { ...bundle.signals };
-  const summaryById = new Map(bundle.summaries.map((s) => [s.uuid, s]));
-  const summaries = [...bundle.summaries];
+  const put = (type: ObjectType, id: string, body: ObjectBody) => {
+    // An id is one object's: the first that claims it.
+    if (types.has(id)) return;
+    types.set(id, type);
+    flatIndex[id] = models[type][id] =
+      type === "signal" ? signalBody(id, body) : body;
+  };
 
-  for (const [objectiveId, body] of Object.entries(models.objective)) {
-    for (const { uuid, body: signalBody } of embeddedSignalBodies(
-      objectiveId,
-      body,
-    )) {
-      if (models.signal[uuid]) continue;
+  for (const { uuid, type, name } of summaries.values()) {
+    const body =
+      asRecord(bundle.flatIndex[uuid]) ?? asRecord(bundle.models[type]?.[uuid]);
+    put(type, uuid, body ?? { name });
+  }
+  for (const type of OBJECT_TYPES) {
+    for (const [id, value] of Object.entries(bundle.models[type] ?? {})) {
+      const body = asRecord(value);
+      if (body) put(type, id, body);
+    }
+  }
 
-      models.signal[uuid] = signalBody;
-      flatIndex[uuid] = signalBody;
-      signals[uuid] = signalBody;
+  let resolve = idResolver(types.keys());
+  const embedded = new Map<string, string>();
+  for (const [objective, body] of Object.entries(models.objective)) {
+    for (const value of asArray(asRecord(body.objective)?.signals)) {
+      const entry = asRecord(value);
+      const id = asText(entry?.uuid);
+      const key = id?.toLowerCase();
+      if (!entry || !id || !key || resolve(id) || embedded.has(key)) continue;
+      embedded.set(key, id);
+      put("signal", id, signalBody(id, entry, objective));
+    }
+  }
+  for (const [id, body] of Object.entries(models.signal)) {
+    const summary = summaries.get(id);
+    if (!summary) summaries.set(id, signalSummary(id, body));
+    else summary.schema ??= SIGNAL_SCHEMA;
+  }
 
-      if (!summaryById.has(uuid)) {
-        const summary = buildSignalSummary(uuid, signalBody, objectiveId);
-        summaries.push(summary);
-        summaryById.set(uuid, summary);
-      }
+  resolve = idResolver(types.keys());
+  const chaining = emptyIndex<Record<string, string[]>>();
+  for (const [reference, value] of Object.entries(bundle.chaining)) {
+    const source = resolve(reference);
+    if (!source) continue;
+    const relations = (chaining[source] ??= emptyIndex());
+    for (const [relation, targets] of Object.entries(asRecord(value) ?? {})) {
+      relations[relation] = asStrings(targets).flatMap((t) => resolve(t) ?? []);
     }
   }
 
   return {
-    ...bundle,
+    version: bundle.version,
+    generatedAt: asText(bundle.generatedAt) ?? "",
     models,
     flatIndex,
-    signals,
-    summaries,
+    chaining,
+    signals: models.signal,
+    summaries: [...summaries.values()],
+    stagingIndex: readStagingIndex(bundle.stagingIndex),
+    source: readSource(bundle.source),
   };
-}
-
-export function enrichSearchIndex(
-  bundle: ExplorerBundle,
-  search: ExplorerSearchIndex,
-): ExplorerSearchIndex {
-  const enriched = enrichBundle(bundle);
-  const existing = new Set(search.documents.map((d) => d.uuid));
-  const documents = [...search.documents];
-
-  for (const summary of enriched.summaries) {
-    if (summary.type !== "signal" || existing.has(summary.uuid)) continue;
-    const body = enriched.flatIndex[summary.uuid];
-    if (!body) continue;
-    const objective = body[SIGNAL_OBJECTIVE_KEY] ?? body["parent"];
-    documents.push(
-      buildSignalDocument(
-        summary,
-        body,
-        typeof objective === "string" ? objective : "",
-      ),
-    );
-    existing.add(summary.uuid);
-  }
-
-  return { documents };
 }

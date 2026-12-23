@@ -1,3 +1,4 @@
+import { emptyIndex } from "@/lib/opentide/json";
 import { safeHttpUrl } from "@/lib/opentide/safe-href";
 
 export interface VocabTerm {
@@ -33,9 +34,9 @@ export function isSlimVocab(value: unknown): value is SlimVocab {
 
 /** Expand a slim vocab into the keyed index; aliases share one term object. */
 export function expandSlimVocab(slim: SlimVocab): VocabIndex {
-  const index: VocabIndex = {};
+  const index: VocabIndex = emptyIndex();
   for (const [bucket, { terms, keys }] of Object.entries(slim.vocabs)) {
-    const entries: Record<string, VocabTerm> = {};
+    const entries = emptyIndex<VocabTerm>();
     for (const [key, position] of Object.entries(keys)) {
       const term = terms[position];
       if (term) entries[key] = term;
@@ -84,8 +85,8 @@ export function lookupVocabTerm(
   const bucket = index[vocab];
   if (!bucket) return undefined;
   const trimmed = value.trim();
-  const direct = bucket[value] ?? bucket[trimmed];
-  if (direct) return direct;
+  // An own key: the value is the corpus's, and may be `constructor`.
+  if (Object.hasOwn(bucket, trimmed)) return bucket[trimmed];
   return bucketHandles(bucket).get(trimmed.toLowerCase());
 }
 
@@ -106,21 +107,8 @@ export function formatActorFallbackLabel(value: string): string {
   return id;
 }
 
-/** Resolve `support::enabled` style chaining relation keys */
-export function lookupChainingRelation(
-  index: VocabIndex,
-  relation: string,
-): VocabTerm | undefined {
-  const bucket = index["chaining_relations"];
-  if (!bucket) return undefined;
-  const short = relation.includes("::")
-    ? relation.split("::").pop()!
-    : relation;
-  return bucket[relation] ?? bucket[short];
-}
-
 /** Unwrap `{ name }` / `{ id }` refs before stringifying (ThreatActor objects). */
-export function pillItemToString(item: unknown): string {
+function pillItemToString(item: unknown): string {
   if (typeof item === "string") return item.trim();
   if (typeof item === "number" || typeof item === "boolean") {
     return String(item);
@@ -147,19 +135,10 @@ function collectPillItems(item: unknown): string[] {
 export function splitPillValues(value: unknown): string[] {
   let raw: string[];
   if (typeof value === "string") {
-    if (value.includes(";")) {
-      raw = value.split(";").flatMap((s) => {
-        const trimmed = s.trim();
-        return trimmed ? [trimmed] : [];
-      });
-    } else if (value.includes(",")) {
-      raw = value.split(",").flatMap((s) => {
-        const trimmed = s.trim();
-        return trimmed ? [trimmed] : [];
-      });
-    } else {
-      raw = value.trim() ? [value.trim()] : [];
-    }
+    raw = value
+      .split(value.includes(";") ? ";" : ",")
+      .map((item) => item.trim())
+      .filter(Boolean);
   } else {
     raw = collectPillItems(value);
   }
@@ -268,19 +247,39 @@ export function parseTerrainMarkdown(text: string): ParsedTerrain {
   return { narrative, scopes, inlinePaths };
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** One way a surface term may be written in prose. */
+interface SurfaceSpelling {
+  /** The term's key in the vocabulary. */
+  key: string;
+  text: string;
+  lower: string;
+  /** The text as a whole word; null for a `Scope::path`, which matches as it is written. */
+  word: RegExp | null;
 }
 
-const wordBoundaryPatternCache = new Map<string, RegExp>();
+const surfaceSpellings = new WeakMap<
+  Record<string, VocabTerm>,
+  SurfaceSpelling[]
+>();
 
-function wordBoundaryPattern(text: string): RegExp {
-  let pattern = wordBoundaryPatternCache.get(text);
-  if (!pattern) {
-    pattern = new RegExp(`\\b${escapeRegExp(text)}\\b`, "i");
-    wordBoundaryPatternCache.set(text, pattern);
-  }
-  return pattern;
+function spellingsOf(bucket: Record<string, VocabTerm>): SurfaceSpelling[] {
+  let spellings = surfaceSpellings.get(bucket);
+  if (spellings) return spellings;
+  spellings = Object.entries(bucket).flatMap(([key, term]) =>
+    [...new Set([key, term.name, ...(term.aliases ?? [])])].flatMap((raw) => {
+      const text = raw.trim();
+      if (text.length < 2) return [];
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return {
+        key,
+        text,
+        lower: text.toLowerCase(),
+        word: text.includes("::") ? null : new RegExp(`\\b${escaped}\\b`, "i"),
+      };
+    }),
+  );
+  surfaceSpellings.set(bucket, spellings);
+  return spellings;
 }
 
 /** Match surface vocabulary terms mentioned in free-form terrain prose. */
@@ -291,38 +290,23 @@ export function findSurfaceTermsInText(
   const bucket = index.surface;
   if (!bucket || !text.trim()) return [];
 
+  const lower = text.toLowerCase();
   const matches = new Map<string, number>();
-
-  for (const [key, term] of Object.entries(bucket)) {
-    const candidates = new Set<string>([
-      key,
-      term.name,
-      ...(term.aliases ?? []),
-    ]);
-    for (const candidate of candidates) {
-      const trimmed = candidate.trim();
-      if (trimmed.length < 2) continue;
-
-      if (trimmed.includes("::")) {
-        if (text.includes(trimmed)) {
-          matches.set(key, Math.max(matches.get(key) ?? 0, trimmed.length));
-        }
-        continue;
-      }
-
-      if (wordBoundaryPattern(trimmed).test(text)) {
-        matches.set(key, Math.max(matches.get(key) ?? 0, trimmed.length));
-      }
-    }
+  for (const spelling of spellingsOf(bucket)) {
+    // Few terms are in any one text, and looking for a substring costs far less than a RegExp.
+    if (!lower.includes(spelling.lower)) continue;
+    const { key, word } = spelling;
+    if (word ? !word.test(text) : !text.includes(spelling.text)) continue;
+    matches.set(key, Math.max(matches.get(key) ?? 0, spelling.text.length));
   }
 
-  const sortedKeys = [...matches.entries()].toSorted((a, b) => b[1] - a[1]);
-  const keys = sortedKeys.map(([key]) => key);
+  const keys = [...matches.entries()]
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([key]) => key);
   return keys.filter(
     (key) =>
       !keys.some(
-        (other) =>
-          other !== key && other.startsWith(`${key}::`) && text.includes(other),
+        (other) => other.startsWith(`${key}::`) && text.includes(other),
       ),
   );
 }

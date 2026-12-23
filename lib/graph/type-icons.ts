@@ -44,10 +44,3 @@ export const TYPE_COLOR_VAR: Record<ObjectType, string> = {
   signal: "var(--type-signal)",
   rule: "var(--type-rule)",
 };
-
-export const TYPE_TEXT_CLASS: Record<ObjectType, string> = {
-  threat: "text-threat",
-  objective: "text-objective",
-  signal: "text-signal",
-  rule: "text-rule",
-};

@@ -16,6 +16,7 @@ const KIND_LABEL = {
   uuid: "UUID",
   nested: "nested",
   derived: "via chain",
+  partial: "partial",
 } as const;
 
 /** One link, read from its field: `objective.threats → threat`, the object it names, why. */

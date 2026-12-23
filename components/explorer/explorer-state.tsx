@@ -18,7 +18,8 @@ import {
 } from "@/lib/explorer/url-state";
 import { expandVisibleIds } from "@/lib/graph/corpus-graph";
 import type { GraphLayoutTopology } from "@/lib/graph/render-styles";
-import { searchCatalog } from "@/lib/search/engine";
+import { idle } from "@/lib/explorer/idle";
+import { searchCatalog, warmSearch } from "@/lib/search/engine";
 import {
   DEFAULT_FILTERS,
   activeFilterCount,
@@ -269,8 +270,8 @@ export function ExplorerProvider({
         requestedView === "visibility" && !catalog.visibility
           ? "graph"
           : requestedView,
-      selectedId:
-        requested && catalog.summaries.has(requested) ? requested : null,
+      // A link from elsewhere may write the UUID in another case.
+      selectedId: catalog.graph.resolve(requested),
       hoveredId: null,
       query,
       filters,
@@ -287,6 +288,17 @@ export function ExplorerProvider({
     });
     return { catalog, store, actions: createActions(store, catalog) };
   });
+
+  // Read the bodies for search while nothing else happens, before the first search needs them.
+  useEffect(() => {
+    const abort = new AbortController();
+    void idle().then(() => {
+      if (!abort.signal.aborted) {
+        void warmSearch(value.catalog.search, abort.signal);
+      }
+    });
+    return () => abort.abort();
+  }, [value]);
 
   // Keep the address bar in step: a new selection is a history entry (Back returns to the
   // previous object); view and search changes update the current one.

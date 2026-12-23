@@ -8,6 +8,7 @@
 import { isScalar, parseDocument, stringify } from "yaml";
 import { SIGNAL_OBJECTIVE_KEY } from "@/lib/opentide/graph";
 import type { BundleObjectSummary, ObjectBody } from "@/lib/opentide/types";
+import type { CheckTarget } from "./corpus-check";
 import type { Analysis, Diagnostic, Position, SemanticToken } from "./protocol";
 import { objectUri } from "./uri";
 
@@ -244,15 +245,15 @@ export function corpusTargets(
   summaries: readonly BundleObjectSummary[],
   bodies: Readonly<Record<string, ObjectBody | undefined>>,
   isObjective: (id: string) => boolean,
-): Array<{ uuid: string; uri: string; text: string; knownPath: boolean }> {
-  const targets = [];
+): CheckTarget[] {
+  const targets: CheckTarget[] = [];
   for (const summary of summaries) {
     const body = bodies[summary.uuid];
     if (!body || isEmbeddedSignal(summary, body, isObjective)) continue;
     targets.push({
       uuid: summary.uuid,
       uri: objectUri(summary),
-      text: objectYaml(body, false),
+      text: () => objectYaml(body, false),
       knownPath: Boolean(summary.path),
     });
   }

@@ -60,7 +60,7 @@ export function severityOf(diagnostic: Diagnostic): Severity {
  * Findings about the reader's workspace rather than the object: the browser has no
  * `.opentide/` folder, so every platform block would read as "not enabled".
  */
-export const WORKSPACE_CODES = new Set(["platform_not_enabled"]);
+const WORKSPACE_CODES = new Set(["platform_not_enabled"]);
 
 /**
  * The findings worth showing a reader of the corpus. Without the object's real file name

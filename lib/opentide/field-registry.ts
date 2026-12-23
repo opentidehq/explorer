@@ -1,14 +1,45 @@
-/**
- * Field registry — re-exports generated pins + path helper.
- * Regenerate: pnpm codegen:specs
- */
-export {
-  FIELD_REGISTRY,
+import {
+  FIELD_REGISTRY as PINNED_FIELDS,
   type FieldDefinition,
-  type FieldFormat,
 } from "@/lib/opentide/generated/field-registry";
-
+import { asRecord, asStrings } from "@/lib/opentide/json";
+import type {
+  BundleObjectSummary,
+  ObjectBody,
+  ObjectType,
+} from "@/lib/opentide/types";
 import { flattenReferences } from "@/lib/opentide/vocab";
+
+export type { FieldDefinition };
+
+const PAP: FieldDefinition = {
+  path: "metadata.pap",
+  label: "PAP",
+  format: "pills",
+  vocab: "pap",
+};
+
+/**
+ * The fields each type shows, in order: the vocabulary pins generated from the specifications
+ * (`pnpm codegen:specs`), then fields the object specs define and that no pin covers.
+ */
+export const FIELD_REGISTRY: Record<ObjectType, FieldDefinition[]> = {
+  threat: [...PINNED_FIELDS.threat, PAP],
+  objective: [...PINNED_FIELDS.objective, PAP],
+  signal: [
+    ...PINNED_FIELDS.signal,
+    { path: "effort", label: "Effort", format: "number" },
+    { path: "detectors", label: "Detectors", format: "pills" },
+  ],
+  rule: [
+    ...PINNED_FIELDS.rule,
+    PAP,
+    { path: "status", label: "Status", format: "text" },
+    { path: "metadata.reviewed", label: "Reviewed", format: "text" },
+    { path: "response.responders", label: "Responders", format: "text" },
+    { path: "response.playbook", label: "Playbook", format: "text" },
+  ],
+};
 
 const REF_KEYS = ["name", "id", "value", "label"] as const;
 
@@ -70,44 +101,16 @@ const FIELD_PATH_FALLBACKS: Record<string, string[]> = {
   "threat.surface": ["threat.terrain"],
 };
 
-/** Collect ATT&CK technique IDs from rule body and platform alert blocks. */
+/** ATT&CK technique ids of a rule: its own, those the bundle resolved, or its alerts'. */
 export function collectRuleTechniques(body: Record<string, unknown>): string[] {
-  const direct = body["techniques"];
-  if (Array.isArray(direct) && direct.length > 0) {
-    return [
-      ...new Set(
-        direct.filter((item): item is string => typeof item === "string"),
-      ),
-    ];
+  for (const key of ["techniques", "_techniques"]) {
+    const stated = asStrings(body[key]);
+    if (stated.length) return [...new Set(stated)];
   }
-
-  const inherited = body["_techniques"];
-  if (Array.isArray(inherited) && inherited.length > 0) {
-    return [
-      ...new Set(
-        inherited.filter((item): item is string => typeof item === "string"),
-      ),
-    ];
-  }
-
-  const configurations = body["configurations"];
-  if (!configurations || typeof configurations !== "object") return [];
-
-  const techniques = new Set<string>();
-  for (const config of Object.values(
-    configurations as Record<string, unknown>,
-  )) {
-    if (!config || typeof config !== "object") continue;
-    const alert = (config as Record<string, unknown>)["alert"];
-    if (!alert || typeof alert !== "object") continue;
-    const alertTechniques = (alert as Record<string, unknown>)["techniques"];
-    if (!Array.isArray(alertTechniques)) continue;
-    for (const technique of alertTechniques) {
-      if (typeof technique === "string") techniques.add(technique);
-    }
-  }
-
-  return [...techniques];
+  const alerts = Object.values(asRecord(body["configurations"]) ?? {}).flatMap(
+    (config) => asStrings(asRecord(asRecord(config)?.alert)?.techniques),
+  );
+  return [...new Set(alerts)];
 }
 
 function hasFieldValue(value: unknown): boolean {
@@ -140,4 +143,24 @@ export function resolveFieldValue(
     if (hasFieldValue(value)) return value;
   }
   return direct;
+}
+
+/** A body with what its summary adds, as the registry's paths expect to find it. */
+export function buildEnrichedBody(
+  summary: BundleObjectSummary,
+  body: ObjectBody,
+): Record<string, unknown> {
+  return {
+    ...body,
+    _status: summary.status,
+    ...(summary.type === "rule" && summary.techniques.length > 0
+      ? { _techniques: summary.techniques }
+      : {}),
+    metadata: {
+      ...asRecord(body["metadata"]),
+      ...(summary.schema != null ? { schema: summary.schema } : {}),
+      ...(summary.version != null ? { version: summary.version } : {}),
+      ...(summary.tlp != null ? { tlp: summary.tlp } : {}),
+    },
+  };
 }

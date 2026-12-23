@@ -1,5 +1,6 @@
 import type Graph from "graphology";
 import { applyForceAtlasLayout } from "@/lib/graph/graph-layout";
+import { emptyIndex } from "@/lib/opentide/json";
 
 export interface LayoutRequest {
   /** `[id, x, y]` in graph order. */
@@ -30,7 +31,7 @@ function request(graph: Graph): LayoutRequest {
 function layoutHere(graph: Graph): LayoutTargets {
   const copy = graph.copy();
   applyForceAtlasLayout(copy);
-  const targets: LayoutTargets = {};
+  const targets: LayoutTargets = emptyIndex();
   copy.forEachNode((id, attrs) => {
     targets[id] = { x: attrs.x as number, y: attrs.y as number };
   });
@@ -63,7 +64,7 @@ export function computeLayout(graph: Graph): {
   const result = new Promise<LayoutTargets>((resolve) => {
     live.onmessage = (event: MessageEvent<LayoutResponse>) => {
       const { positions } = event.data;
-      const targets: LayoutTargets = {};
+      const targets: LayoutTargets = emptyIndex();
       payload.nodes.forEach(([id], i) => {
         targets[id] = { x: positions[i * 2]!, y: positions[i * 2 + 1]! };
       });

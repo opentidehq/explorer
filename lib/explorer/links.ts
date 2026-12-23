@@ -1,6 +1,14 @@
 import type { Catalog } from "@/lib/explorer/catalog";
-import { getDetectionChain, inEdges, outEdges } from "@/lib/graph/corpus-graph";
-import type { ObjectBody, ObjectType } from "@/lib/opentide/types";
+import { inEdges, outEdges } from "@/lib/graph/corpus-graph";
+import { objectiveRules, ruleCoverage } from "@/lib/opentide/coverage";
+import {
+  getType,
+  mentionedSignal,
+  parents,
+  signalObjective,
+} from "@/lib/opentide/graph";
+import { asArray, asRecord, asText } from "@/lib/opentide/json";
+import type { ObjectType } from "@/lib/opentide/types";
 
 /**
  * An object's links, read from where they are written: each card names the field that holds
@@ -8,7 +16,15 @@ import type { ObjectBody, ObjectType } from "@/lib/opentide/types";
  * ontology map on opentide.org labels its edges.
  */
 
-export type LinkKind = "uuid" | "nested" | "derived";
+export type LinkKind =
+  /** A UUID written in a field. */
+  | "uuid"
+  /** An entry of the object's own file. */
+  | "nested"
+  /** Followed through another object. */
+  | "derived"
+  /** Through a signal two objectives share: the cover is partial (RFC 0011). */
+  | "partial";
 
 export interface LinkCard {
   key: string;
@@ -28,69 +44,78 @@ export interface LinkGroup {
   cards: LinkCard[];
 }
 
-function typeOf(catalog: Catalog, id: string): ObjectType | undefined {
-  return (
-    catalog.summaries.get(id)?.type ?? catalog.corpus.nodeById.get(id)?.type
-  );
-}
-
-/** The `threat.chaining` entry on `source` that points at `target`. */
+/** The `threat.chaining` entries on `source` that point at `target`. */
 function chainingEntries(
   catalog: Catalog,
   source: string,
   target: string,
 ): Array<{ relation: string; description?: string }> {
-  const threat = catalog.bundle.flatIndex[source]?.["threat"] as
-    | ObjectBody
-    | undefined;
-  const links = (threat?.["chaining"] as ObjectBody[] | undefined) ?? [];
-  const found = links
-    .filter((link) => link["vector"] === target)
+  const threat = asRecord(catalog.bundle.flatIndex[source]?.["threat"]);
+  const written = asArray(threat?.["chaining"])
+    .map(asRecord)
+    .filter((link) => catalog.graph.resolve(link?.["vector"]) === target)
     .map((link) => ({
-      relation: String(link["relation"] ?? ""),
-      description:
-        typeof link["description"] === "string"
-          ? (link["description"] as string)
-          : undefined,
+      relation: asText(link?.["relation"]) ?? "",
+      description: asText(link?.["description"]),
     }));
-  if (found.length) return found;
-  // Resolved transitively (the chain index) without a written entry on this threat.
-  const resolved = catalog.bundle.chaining[source] ?? {};
-  return Object.entries(resolved)
+  if (written.length) return written;
+  // In the bundle's chain index, without an entry on this threat.
+  return Object.entries(catalog.bundle.chaining[source] ?? {})
     .filter(([, targets]) => targets.includes(target))
     .map(([relation]) => ({ relation }));
 }
 
-function detectionField(targetType: ObjectType | undefined): {
-  field: string;
-  kind: LinkKind;
-} {
-  if (targetType === "objective")
-    return { field: "objective.threats", kind: "uuid" };
-  if (targetType === "signal")
-    return { field: "objective.signals[]", kind: "nested" };
-  return { field: "rule.detection_model", kind: "uuid" };
-}
+/** The groups in the order they show, and their titles. */
+const GROUP_TITLES = {
+  covers: "covers",
+  "part-of": "part of",
+  "reused-by": "reused by",
+  implements: "implements",
+  detects: "detects, through its objective",
+  "partly-detects": "partly detects, through a shared signal",
+  signals: "signals",
+  reuses: "reuses signals",
+  "detected-by": "detected by",
+  "implemented-by": "implemented by",
+  "partly-implemented-by": "partly implemented, through a shared signal, by",
+  "chains-to": "chains to",
+  "chained-from": "chained from",
+} as const;
+
+type GroupKey = keyof typeof GROUP_TITLES;
 
 export function linkGroups(catalog: Catalog, id: string): LinkGroup[] {
-  const type = typeOf(catalog, id);
+  const { graph, corpus } = catalog;
+  const type = getType(graph, id);
   if (!type) return [];
 
-  const groups = new Map<string, LinkGroup>();
-  const add = (key: string, title: string, card: LinkCard) => {
-    const group = groups.get(key) ?? { key, title, cards: [] };
-    if (!group.cards.some((c) => c.key === card.key)) group.cards.push(card);
-    groups.set(key, group);
+  const groups = new Map<GroupKey, LinkCard[]>();
+  const add = (key: GroupKey, card: Omit<LinkCard, "key">) => {
+    const cards = groups.get(key) ?? [];
+    groups.set(key, cards);
+    const cardKey = `${key}-${card.otherId}-${card.relation ?? ""}`;
+    if (!cards.some((c) => c.key === cardKey)) {
+      cards.push({ key: cardKey, ...card });
+    }
+  };
+  /** The threats an objective names, for something that detects them through it. */
+  const addThreats = (key: GroupKey, objective: string, kind: LinkKind) => {
+    for (const threat of parents(graph, objective)) {
+      add(key, {
+        otherId: threat,
+        field: "objective.threats",
+        target: "threat",
+        kind,
+      });
+    }
   };
 
-  for (const edge of outEdges(catalog.corpus, id)) {
-    const targetType = typeOf(catalog, edge.target);
-    if (!targetType) continue;
+  for (const edge of outEdges(corpus, id)) {
+    const otherId = edge.target;
     if (edge.kind === "chaining") {
-      for (const entry of chainingEntries(catalog, id, edge.target)) {
-        add("chains-to", "chains to", {
-          key: `out-${edge.target}-${entry.relation}`,
-          otherId: edge.target,
+      for (const entry of chainingEntries(catalog, id, otherId)) {
+        add("chains-to", {
+          otherId,
           field: "threat.chaining",
           target: "threat",
           kind: "uuid",
@@ -99,42 +124,39 @@ export function linkGroups(catalog: Catalog, id: string): LinkGroup[] {
       }
       continue;
     }
-    const { field, kind } = detectionField(targetType);
-    if (targetType === "objective") {
-      add("detected-by", "detected by", {
-        key: `o-${edge.target}`,
-        otherId: edge.target,
-        field,
+    const otherType = getType(graph, otherId);
+    if (otherType === "objective") {
+      add("detected-by", {
+        otherId,
+        field: "objective.threats",
         target: "threat",
-        kind,
+        kind: "uuid",
       });
-    } else if (targetType === "signal") {
-      add("signals", "signals", {
-        key: `s-${edge.target}`,
-        otherId: edge.target,
-        field,
+    } else if (otherType === "signal") {
+      add(edge.reuse ? "reuses" : "signals", {
+        otherId,
+        field: type === "signal" ? "signal.parent" : signalField(edge.reuse),
         target: "signal",
-        kind,
+        kind: edge.reuse || type === "signal" ? "uuid" : "nested",
       });
-    } else if (targetType === "rule") {
-      add("implemented-by", "implemented by", {
-        key: `r-${edge.target}`,
-        otherId: edge.target,
-        field,
-        target: type,
-        kind,
+    } else if (otherType === "rule") {
+      // Drawn under a signal, a rule can name the objective and only mention the signal.
+      const named = parents(graph, otherId).includes(id);
+      add("implemented-by", {
+        otherId,
+        field: "rule.detection_model",
+        target: named ? type : "objective",
+        kind: named ? "uuid" : "derived",
       });
     }
   }
 
-  for (const edge of inEdges(catalog.corpus, id)) {
-    const sourceType = typeOf(catalog, edge.source);
-    if (!sourceType) continue;
+  for (const edge of inEdges(corpus, id)) {
+    const otherId = edge.source;
     if (edge.kind === "chaining") {
-      for (const entry of chainingEntries(catalog, edge.source, id)) {
-        add("chained-from", "chained from", {
-          key: `in-${edge.source}-${entry.relation}`,
-          otherId: edge.source,
+      for (const entry of chainingEntries(catalog, otherId, id)) {
+        add("chained-from", {
+          otherId,
           field: "threat.chaining",
           target: "threat",
           kind: "uuid",
@@ -143,70 +165,98 @@ export function linkGroups(catalog: Catalog, id: string): LinkGroup[] {
       }
       continue;
     }
-    if (type === "objective" && sourceType === "threat") {
-      add("covers", "covers", {
-        key: `t-${edge.source}`,
-        otherId: edge.source,
+    if (type === "objective") {
+      add("covers", {
+        otherId,
         field: "objective.threats",
         target: "threat",
         kind: "uuid",
       });
     } else if (type === "signal") {
-      add("part-of", "part of", {
-        key: `p-${edge.source}`,
-        otherId: edge.source,
-        field: "objective.signals[]",
+      const parentSignal = getType(graph, otherId) === "signal";
+      add(edge.reuse ? "reused-by" : "part-of", {
+        otherId,
+        field: parentSignal ? "signal.parent" : signalField(edge.reuse),
         target: "signal",
-        kind: "nested",
+        kind: edge.reuse || parentSignal ? "uuid" : "nested",
       });
-    } else if (type === "rule") {
-      add("implements", "implements", {
-        key: `m-${edge.source}`,
-        otherId: edge.source,
+    }
+  }
+
+  if (type === "signal") {
+    const objective = signalObjective(graph, id);
+    if (objective) addThreats("detects", objective, "derived");
+  }
+
+  if (type === "objective") {
+    // A rule on this objective is drawn under the signal its text names.
+    for (const rule of objectiveRules(graph, id).direct) {
+      if (parents(graph, rule).includes(id)) {
+        add("implemented-by", {
+          otherId: rule,
+          field: "rule.detection_model",
+          target: "objective",
+          kind: "uuid",
+        });
+      }
+    }
+    for (const rule of objectiveRules(graph, id).partial) {
+      add("partly-implemented-by", {
+        otherId: rule,
+        field: "objective.signals[].reuse",
+        target: "signal",
+        kind: "partial",
+      });
+    }
+  }
+
+  if (type === "rule") {
+    for (const model of parents(graph, id)) {
+      const target = getType(graph, model)!;
+      add("implements", {
+        otherId: model,
         field: "rule.detection_model",
-        target: sourceType,
+        target,
         kind: "uuid",
       });
+      const signal =
+        target === "objective" ? mentionedSignal(graph, id, model) : null;
+      if (signal) {
+        add("implements", {
+          otherId: signal,
+          field: "objective.signals[]",
+          target: "signal",
+          kind: "derived",
+        });
+      }
+    }
+    const coverage = ruleCoverage(graph, id);
+    if (coverage) {
+      addThreats("detects", coverage.objective, "derived");
+      const direct = new Set(coverage.threats);
+      for (const { objective, threats } of coverage.indirect) {
+        for (const threat of threats) {
+          if (direct.has(threat)) continue;
+          add("partly-detects", {
+            otherId: threat,
+            field: "objective.threats",
+            target: "threat",
+            kind: "partial",
+            description: `Through the objective “${catalog.summaries.get(objective)?.name ?? objective}”, which uses one of the same signals.`,
+          });
+        }
+      }
     }
   }
 
-  // Signals and rules detect threats through their objective.
-  if (type === "signal" || type === "rule") {
-    const direct = new Set(
-      inEdges(catalog.corpus, id).map((edge) => edge.source),
-    );
-    for (const other of getDetectionChain(catalog.corpus, id).nodes) {
-      if (
-        other === id ||
-        direct.has(other) ||
-        typeOf(catalog, other) !== "threat"
-      )
-        continue;
-      add("detects", "detects, through its objective", {
-        key: `d-${other}`,
-        otherId: other,
-        field: "objective.threats",
-        target: "threat",
-        kind: "derived",
-      });
-    }
-  }
-
-  const order = [
-    "covers",
-    "part-of",
-    "implements",
-    "detects",
-    "signals",
-    "detected-by",
-    "implemented-by",
-    "chains-to",
-    "chained-from",
-  ];
-  return order.flatMap((key) => {
-    const group = groups.get(key);
-    return group ? [group] : [];
+  return (Object.keys(GROUP_TITLES) as GroupKey[]).flatMap((key) => {
+    const cards = groups.get(key);
+    return cards ? [{ key, title: GROUP_TITLES[key], cards }] : [];
   });
+}
+
+function signalField(reuse: boolean | undefined): string {
+  return reuse ? "objective.signals[].reuse" : "objective.signals[]";
 }
 
 export function linkCount(groups: LinkGroup[]): number {

@@ -203,7 +203,7 @@ describe("buildCorpusGraph", () => {
   it("joins the detection chain and threat chaining around a node", () => {
     const bundle = makeGraphFixtureBundle();
     const chained = "e2ae62bb-7ce1-46cd-a131-39803832fa00";
-    bundle.chaining = { [THREAT_ID]: { "sequence::preceeds": [chained] } };
+    chainThreat(bundle, THREAT_ID, "sequence::preceeds", chained);
     const graph = buildCorpusGraph(bundle);
     const chain = getCausalChain(graph, OBJECTIVE_ID);
 
@@ -212,6 +212,69 @@ describe("buildCorpusGraph", () => {
     // Chaining is one hop from the focused node only.
     expect(chain.nodes.has(chained)).toBe(false);
     expect(getCausalChain(graph, THREAT_ID).nodes.has(chained)).toBe(true);
+  });
+
+  it("draws no node for a reference to an object the corpus does not have", () => {
+    const bundle = makeGraphFixtureBundle();
+    bundle.chaining = {
+      [THREAT_ID]: { "support::enabled": ["gone"] },
+      absent: { "support::enabled": [THREAT_ID] },
+    };
+    const graph = buildCorpusGraph(bundle);
+
+    expect(graph.nodes).toHaveLength(bundle.summaries.length);
+    expect(graph.edges.some((edge) => edge.kind === "chaining")).toBe(false);
+  });
+
+  it("reads a chain of thousands of threats, cycles included, in one pass", () => {
+    const bundle = makeGraphFixtureBundle();
+    const ids = Array.from({ length: 12_000 }, (_, i) => `threat-${i}`);
+    for (const id of ids) {
+      bundle.summaries.push({
+        ...bundle.summaries[0]!,
+        uuid: id,
+        name: id,
+      });
+      bundle.flatIndex[id] = bundle.models.threat[id] = { threat: {} };
+    }
+    ids.forEach((id, i) => {
+      bundle.chaining[id] = {
+        "sequence::precedes": [ids[(i + 1) % ids.length]!],
+      };
+    });
+    const graph = buildCorpusGraph(bundle);
+
+    expect(graph.edges.filter((edge) => edge.kind === "chaining")).toHaveLength(
+      ids.length,
+    );
+  });
+
+  it("stops at a signal another objective reuses: that cover is partial", () => {
+    const bundle = makeGraphFixtureBundle();
+    const other = "fb62e879-0000-4000-8000-000000000001";
+    chainThreat(bundle, FOLLOW_UP_ID, "support::enabled", THREAT_ID);
+    bundle.flatIndex[other] = bundle.models.objective[other] = {
+      metadata: { schema: "objective::1.1" },
+      objective: { threats: [FOLLOW_UP_ID], signals: [{ reuse: SIGNAL_ID }] },
+    };
+    bundle.summaries.push({
+      ...bundle.summaries.find((s) => s.uuid === OBJECTIVE_ID)!,
+      uuid: other,
+      name: "Borrower",
+    });
+    const graph = buildCorpusGraph(bundle);
+
+    expect(edgeBetween(graph, other, SIGNAL_ID)).toMatchObject({
+      label: "reuses",
+      reuse: true,
+    });
+    const fromRule = getDetectionChain(graph, SIGNAL_RULE_ID).nodes;
+    expect(fromRule.has(other)).toBe(true);
+    expect(fromRule.has(THREAT_ID)).toBe(true);
+    expect(fromRule.has(FOLLOW_UP_ID)).toBe(false);
+    const fromBorrower = getDetectionChain(graph, other).nodes;
+    expect(fromBorrower.has(SIGNAL_ID)).toBe(true);
+    expect(fromBorrower.has(SIGNAL_RULE_ID)).toBe(false);
   });
 
   it("expands chain mode upstream without sibling signals", () => {

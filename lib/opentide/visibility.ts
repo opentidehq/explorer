@@ -6,16 +6,12 @@
  * file the explorer has no Visibility view.
  */
 
+import { asArray, asRecord, asStrings, emptyIndex } from "@/lib/opentide/json";
+
 export const VISIBILITY_FILE = "explorer.visibility.json";
 
 /** TLP values the export may carry, as FIRST names them. */
-export const TLP_VALUES = [
-  "clear",
-  "green",
-  "amber",
-  "amber+strict",
-  "red",
-] as const;
+const TLP_VALUES = ["clear", "green", "amber", "amber+strict", "red"] as const;
 export type Tlp = (typeof TLP_VALUES)[number];
 
 export interface VisibilityColumn {
@@ -79,14 +75,6 @@ export interface VisibilityExport {
   reads: VisibilityRead[];
 }
 
-const strings = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-
-const text = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
 /**
  * The export's TLP. opentide writes the bare value, but a hand-edited setting may read
  * `TLP:AMBER` or carry spaces; anything else marks the export red, the most restrictive,
@@ -100,33 +88,33 @@ export function normalizeTlp(value: unknown): Tlp {
   return (TLP_VALUES as readonly string[]).includes(tlp) ? (tlp as Tlp) : "red";
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+const text = (value: unknown): string =>
+  typeof value === "string" ? value : "";
+
+/** The objects of a list; anything else in it reads as an empty one. */
+const records = (value: unknown): Array<Record<string, unknown>> =>
+  asArray(value).map((item) => asRecord(item) ?? {});
 
 /**
  * The export as the view reads it, or null when the file is absent or not one this explorer
  * reads (another major version, or not an object). Missing keys read as empty.
  */
 export function normalizeVisibility(raw: unknown): VisibilityExport | null {
-  const data = record(raw);
+  const data = asRecord(raw) ?? {};
   const version = text(data.version);
   if (!version || version.split(".")[0] !== "1") return null;
-  const logsources = (Array.isArray(data.logsources) ? data.logsources : [])
-    .map(record)
+  const logsources = records(data.logsources)
     .filter((source) => text(source.name) && text(source.system))
     .map((source) => {
-      const read_by = strings(source.read_by);
-      const signal_rules = strings(source.signal_rules);
-      const rules = strings(source.rules);
+      const read_by = asStrings(source.read_by);
+      const signal_rules = asStrings(source.signal_rules);
+      const rules = asStrings(source.rules);
       return {
         name: text(source.name),
         system: text(source.system),
         description: text(source.description),
-        tenants: strings(source.tenants),
-        columns: (Array.isArray(source.columns) ? source.columns : [])
-          .map(record)
+        tenants: asStrings(source.tenants),
+        columns: records(source.columns)
           .filter((column) => text(column.name))
           .map((column) => ({
             name: text(column.name),
@@ -134,23 +122,21 @@ export function normalizeVisibility(raw: unknown): VisibilityExport | null {
             description: text(column.description),
           })),
         read_by,
-        objectives: strings(source.objectives),
-        signals: (Array.isArray(source.signals) ? source.signals : [])
-          .map(record)
-          .map((signal) => ({
-            objective: text(signal.objective),
-            uuid: text(signal.uuid),
-            name: text(signal.name),
-          })),
+        objectives: asStrings(source.objectives),
+        signals: records(source.signals).map((signal) => ({
+          objective: text(signal.objective),
+          uuid: text(signal.uuid),
+          name: text(signal.name),
+        })),
         signal_rules,
         rules: rules.length
           ? rules
           : [...new Set([...read_by, ...signal_rules])],
       };
     });
-  const systems: VisibilityExport["systems"] = {};
-  for (const [name, counts] of Object.entries(record(data.systems))) {
-    const c = record(counts);
+  const systems: VisibilityExport["systems"] = emptyIndex();
+  for (const [name, counts] of Object.entries(asRecord(data.systems) ?? {})) {
+    const c = asRecord(counts) ?? {};
     systems[name] = {
       logsources: Number(c.logsources) || 0,
       with_columns: Number(c.with_columns) || 0,
@@ -166,33 +152,26 @@ export function normalizeVisibility(raw: unknown): VisibilityExport | null {
     reads_unavailable: text(data.reads_unavailable) || null,
     systems,
     logsources,
-    undeclared: (Array.isArray(data.undeclared) ? data.undeclared : [])
-      .map(record)
+    undeclared: records(data.undeclared)
       .filter((item) => text(item.name))
       .map((item) => ({
         system: text(item.system),
         name: text(item.name),
-        rules: strings(item.rules),
+        rules: asStrings(item.rules),
         system_declares: item.system_declares === true,
       })),
-    unknown_signal_sources: (Array.isArray(data.unknown_signal_sources)
-      ? data.unknown_signal_sources
-      : []
-    )
-      .map(record)
+    unknown_signal_sources: records(data.unknown_signal_sources)
       .filter((item) => text(item.name))
       .map((item) => ({
         name: text(item.name),
-        objectives: strings(item.objectives),
+        objectives: asStrings(item.objectives),
       })),
-    reads: (Array.isArray(data.reads) ? data.reads : [])
-      .map(record)
-      .map((read) => ({
-        rule: text(read.rule),
-        system: text(read.system),
-        name: text(read.name),
-        field_path: text(read.field_path),
-      })),
+    reads: records(data.reads).map((read) => ({
+      rule: text(read.rule),
+      system: text(read.system),
+      name: text(read.name),
+      field_path: text(read.field_path),
+    })),
   };
 }
 
