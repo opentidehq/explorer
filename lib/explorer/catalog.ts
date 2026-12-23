@@ -168,9 +168,15 @@ export function buildCatalog(
     graph,
     corpus,
     search: createSearchIndex(
-      buildSearchDocuments(bundle, (summary) =>
-        resolveObjectTechniques(graph, summary),
-      ),
+      buildSearchDocuments(bundle, {
+        techniquesOf: (summary) => resolveObjectTechniques(graph, summary),
+        actorNames: (actor) => {
+          const term = lookupVocabTerm(vocab, "actors", actor);
+          return term
+            ? [formatVocabDisplayName(term.name), ...(term.aliases ?? [])]
+            : [];
+        },
+      }),
     ),
     tokens: enrichTokenVocabulary(buildTokenVocabulary(bundle), vocab),
     summaries,

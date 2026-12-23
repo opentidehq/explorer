@@ -74,8 +74,9 @@ export interface SearchDocument {
   schema?: string;
   tlp?: string;
   status?: string;
-  content: string;
   relatedCount: number;
+  /** Read for free text, when a search first needs it. */
+  body?: ObjectBody;
 }
 
 export const OBJECT_TYPES: readonly ObjectType[] = [

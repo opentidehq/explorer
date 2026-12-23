@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFilterTokens, parseFilterTokens } from "@/lib/search/filters";
+import { parseFilterTokens } from "@/lib/search/filters";
 import { getTokenSuggestions } from "@/lib/search/token-autocomplete";
 import {
   buildTokenVocabulary,
@@ -54,7 +54,9 @@ describe("token-catalog", () => {
     expect(vocab.techniques).toContain("T1059");
     expect(vocab.actors).toContain("APT29");
     expect(vocab.schemas).toContain("rule::1.0");
-    expect(vocab.valueHints).toEqual({});
+    expect(valuesForField("platform", vocab)).toEqual([
+      { value: "sentinel", label: "Microsoft Sentinel" },
+    ]);
   });
 
   it("returns platform values for platform field", () => {
@@ -97,23 +99,5 @@ describe("parseFilterTokens schema/tlp", () => {
     const filters = parseFilterTokens("type:");
     expect(filters.query).toBe("");
     expect(filters.types).toEqual([]);
-  });
-});
-
-describe("formatFilterTokens", () => {
-  it("round-trips structured filters for command palette sync", () => {
-    const input =
-      'type:rule uuid:abc-123 reach:chains deploy:staging type!=signal actor!="APT 29" powershell';
-    const filters = parseFilterTokens(input);
-    const serialized = formatFilterTokens(filters);
-    expect(parseFilterTokens(serialized)).toEqual(filters);
-  });
-
-  it("round-trips AND/OR groups and quoted phrases", () => {
-    const input =
-      'type:rule "command and control" OR technique:T1556 AND actor:"APT 29" reach:chains';
-    const filters = parseFilterTokens(input);
-    expect(filters.groups).toHaveLength(2);
-    expect(parseFilterTokens(formatFilterTokens(filters))).toEqual(filters);
   });
 });

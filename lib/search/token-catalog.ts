@@ -1,5 +1,11 @@
-import type { ExplorerBundle, ObjectType } from "@/lib/opentide/types";
+import { platformLabel } from "@/lib/opentide/platforms";
+import { OBJECT_TYPES, type ExplorerBundle } from "@/lib/opentide/types";
 import { collectFilterOptions } from "@/lib/search/engine";
+import {
+  FIELD_ALIASES,
+  searchField,
+  type SearchField,
+} from "@/lib/search/tokens";
 import {
   formatVocabDisplayName,
   lookupVocabTerm,
@@ -8,10 +14,10 @@ import {
 
 /** Searchable filter fields exposed as `field:value` tokens. */
 export interface SearchFieldDef {
-  key: string;
+  key: SearchField;
   label: string;
   description: string;
-  aliases?: string[];
+  aliases?: readonly string[];
 }
 
 export const SEARCH_FIELDS: SearchFieldDef[] = [
@@ -28,13 +34,13 @@ export const SEARCH_FIELDS: SearchFieldDef[] = [
   {
     key: "status",
     label: "status",
-    description: "Deployment status (STAGING, PRODUCTION)",
+    description: "Lifecycle status (DEVELOPMENT, STAGING, PRODUCTION, …)",
   },
   {
     key: "technique",
     label: "technique",
     description: "MITRE ATT&CK technique ID",
-    aliases: ["attack", "att&ck"],
+    aliases: FIELD_ALIASES.technique,
   },
   {
     key: "actor",
@@ -60,7 +66,7 @@ export const SEARCH_FIELDS: SearchFieldDef[] = [
     key: "reach",
     label: "reach",
     description: "How far matches reach (matches, neighbours, chains)",
-    aliases: ["relation", "mode"],
+    aliases: FIELD_ALIASES.reach,
   },
   {
     key: "deploy",
@@ -69,7 +75,7 @@ export const SEARCH_FIELDS: SearchFieldDef[] = [
   },
 ];
 
-export const RELATION_VALUES = [
+const RELATION_VALUES = [
   {
     value: "matches",
     label: "matches",
@@ -87,8 +93,6 @@ export const RELATION_VALUES = [
   },
 ] as const;
 
-const OBJECT_TYPES: ObjectType[] = ["threat", "objective", "signal", "rule"];
-
 /** The statuses bundled with opentide (specifications specs/deployment.md). */
 const COMMON_STATUSES = [
   "DESIGN",
@@ -103,9 +107,12 @@ const COMMON_STATUSES = [
 const COMMON_TLP = ["CLEAR", "GREEN", "AMBER", "AMBER+STRICT", "RED"];
 const COMMON_SCHEMAS = [
   "threat::1.0",
+  "threat::1.1",
   "objective::1.0",
+  "objective::1.1",
   "signal::1.0",
   "rule::1.0",
+  "rule::1.1",
 ];
 
 export interface TokenValueHint {
@@ -121,10 +128,8 @@ export interface TokenVocabulary {
   actors: string[];
   schemas: string[];
   tlps: string[];
-  relations: string[];
-  deploy: string[];
-  /** Enriched display labels and descriptions keyed by corpus token value. */
-  valueHints: Partial<Record<string, Record<string, TokenValueHint>>>;
+  /** Labels and descriptions per field, by value. */
+  valueHints: Partial<Record<SearchField, ReadonlyMap<string, TokenValueHint>>>;
 }
 
 export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
@@ -138,7 +143,7 @@ export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
 
   for (const summary of bundle.summaries) {
     if (summary.schema) schemas.add(summary.schema);
-    if (summary.tlp) tlps.add(summary.tlp.toUpperCase());
+    if (summary.tlp) tlps.add(summary.tlp.toUpperCase().replace(/^TLP:/, ""));
   }
 
   return {
@@ -149,9 +154,11 @@ export function buildTokenVocabulary(bundle: ExplorerBundle): TokenVocabulary {
     actors: fromCorpus.actors,
     schemas: [...schemas].toSorted(),
     tlps: [...tlps].toSorted(),
-    relations: RELATION_VALUES.map((r) => r.value),
-    deploy: ["staging", "production"],
-    valueHints: {},
+    valueHints: {
+      platform: new Map(
+        fromCorpus.platforms.map((id) => [id, { label: platformLabel(id) }]),
+      ),
+    },
   };
 }
 
@@ -170,72 +177,53 @@ export function enrichTokenVocabulary(
   vocab: TokenVocabulary,
   index: VocabIndex,
 ): TokenVocabulary {
-  const valueHints: TokenVocabulary["valueHints"] = {};
-
-  const actorHints: Record<string, TokenValueHint> = {};
-  for (const actor of vocab.actors) {
-    const term = lookupVocabTerm(index, "actors", actor);
-    if (term) actorHints[actor] = hintFromTerm(term);
-  }
-  if (Object.keys(actorHints).length) valueHints.actor = actorHints;
-
-  const techniqueHints: Record<string, TokenValueHint> = {};
-  for (const technique of vocab.techniques) {
-    const term = lookupVocabTerm(index, "att&ck", technique);
-    if (term) techniqueHints[technique] = hintFromTerm(term);
-  }
-  if (Object.keys(techniqueHints).length) {
-    valueHints.technique = techniqueHints;
-    valueHints.attack = techniqueHints;
-    valueHints["att&ck"] = techniqueHints;
-  }
-
-  return { ...vocab, valueHints };
+  const hints = (bucket: string, values: readonly string[]) =>
+    new Map(
+      values.flatMap((value) => {
+        const term = lookupVocabTerm(index, bucket, value);
+        return term ? [[value, hintFromTerm(term)] as const] : [];
+      }),
+    );
+  return {
+    ...vocab,
+    valueHints: {
+      ...vocab.valueHints,
+      actor: hints("actors", vocab.actors),
+      technique: hints("att&ck", vocab.techniques),
+    },
+  };
 }
 
 export function valuesForField(
   field: string,
   vocab: TokenVocabulary,
 ): Array<{ value: string; label?: string; description?: string }> {
-  const key = field.toLowerCase();
-  const hints = vocab.valueHints[key];
-
-  const withHints = (values: string[]) =>
-    values.map((value) => {
-      const hint = hints?.[value];
-      return {
-        value,
-        label: hint?.label,
-        description: hint?.description,
-      };
-    });
+  const key = searchField(field);
+  const values = (list: readonly string[]) =>
+    list.map((value) => ({
+      value,
+      ...(key && vocab.valueHints[key]?.get(value)),
+    }));
 
   switch (key) {
     case "type":
-      return vocab.types.map((v) => ({ value: v }));
+      return values(vocab.types);
     case "platform":
-      return vocab.platforms.map((v) => ({ value: v }));
+      return values(vocab.platforms);
     case "status":
-      return vocab.statuses.map((v) => ({ value: v }));
+      return values(vocab.statuses);
     case "technique":
-    case "attack":
-    case "att&ck":
-      return withHints(vocab.techniques);
+      return values(vocab.techniques);
     case "actor":
-      return withHints(vocab.actors);
+      return values(vocab.actors);
     case "schema":
-      return vocab.schemas.map((v) => ({ value: v }));
+      return values(vocab.schemas);
     case "tlp":
-      return vocab.tlps.map((v) => ({ value: v }));
+      return values(vocab.tlps);
     case "reach":
-    case "relation":
-    case "mode":
-      return RELATION_VALUES.map((r) => ({
-        value: r.value,
-        description: r.description,
-      }));
+      return [...RELATION_VALUES];
     case "deploy":
-      return vocab.deploy.map((v) => ({ value: v }));
+      return values(["staging", "production"]);
     default:
       return [];
   }

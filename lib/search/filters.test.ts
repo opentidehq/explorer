@@ -255,3 +255,40 @@ describe("uuid sets", () => {
     ]);
   });
 });
+
+describe("quotes and joiners", () => {
+  it("keeps the blank space inside a quoted phrase when a clause is toggled", () => {
+    const query = 'actor:"Fancy  Bear" "a  b"';
+    expect(toggleClause(query, "type", "rule")).toBe(`${query} type:rule`);
+    expect(toggleClause(`${query} type:rule`, "type", "rule")).toBe(query);
+  });
+
+  it("leaves no joiner behind when a clause goes", () => {
+    expect(toggleClause("type:rule OR type:signal", "type", "rule")).toBe(
+      "type:signal",
+    );
+    expect(toggleClause("x AND type:rule OR y", "type", "rule")).toBe("x OR y");
+  });
+
+  it("does not find a clause inside a quoted phrase", () => {
+    expect(hasClause('"see type:rule here"', "type", "rule")).toBe(false);
+  });
+
+  it("knows a platform by its id or its name", () => {
+    expect(
+      hasClause('platform:"sentinel one"', "platform", "sentinel_one"),
+    ).toBe(true);
+  });
+
+  it("reads a value whose quote is still open", () => {
+    expect(parseFilterTokens('actor:"Fancy Bear').actors).toEqual([
+      "Fancy Bear",
+    ]);
+  });
+
+  it("writes a value holding a quote so that it can be taken out again", () => {
+    const query = toggleClause("", "actor", 'The "Dukes" team');
+    expect(query).toBe('actor:"The Dukes team"');
+    expect(toggleClause(query, "actor", 'The "Dukes" team')).toBe("");
+  });
+});

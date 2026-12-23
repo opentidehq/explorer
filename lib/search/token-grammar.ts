@@ -1,49 +1,36 @@
-/**
- * Structured search grammar (tokenized filters):
- *
- *   query   := ( clause | word ) ( ( WS | AND | OR ) ( clause | word ) )*
- *   clause  := field ( ":" | "!=" ) value
- *   field   := identifier
- *   value   := quoted_string | unquoted_token
- *
- * Side by side, clauses of one field match any of their values and clauses of different
- * fields must all match (`type:rule type:signal platform:sentinel`). Explicit AND requires
- * both sides, even for one field, and OR either; AND binds tighter than OR. Only capitals
- * join: a lowercase and/or is skipped. A quoted run is one value or one phrase. Every other word is free text; reach and deployment are clauses too.
- */
-
 import {
-  SEARCH_FIELDS,
+  isJoiner,
+  searchField,
+  tokenize,
+  type ClauseOperator,
+  type Token,
+} from "@/lib/search/tokens";
+import {
   valuesForField,
   type TokenVocabulary,
 } from "@/lib/search/token-catalog";
 
+/** What the search box can suggest at the cursor. The grammar itself is in tokens.ts. */
 export type TokenPhase =
+  /** A word that may become a field, at the start of the search. */
   | "start"
+  /** The same, after AND or OR. */
   | "after_boolean"
+  /** A whole field name: its operator is next. */
   | "after_field"
+  /** In a clause's value. */
   | "after_operator"
+  /** After a whole clause or word: a joiner or another field. */
   | "after_value";
 
-export type ClauseOperator = ":" | "!=";
-
-export interface ParsedClause {
-  field: string;
-  operator: ClauseOperator;
-  value: string;
-  start: number;
-  end: number;
-}
-
 export interface QueryParseState {
+  /** What a suggestion replaces. */
   tokenStart: number;
   tokenEnd: number;
   phase: TokenPhase;
   field: string | null;
   operator: ClauseOperator | null;
   partial: string;
-  inQuotes: boolean;
-  completedClauses: ParsedClause[];
 }
 
 export const SEARCH_OPERATORS = [
@@ -60,328 +47,96 @@ export const BOOLEAN_OPERATORS = [
   { op: "OR" as const, label: "OR", description: "Either side may match" },
 ] as const;
 
-const FIELD_KEYS = new Set(
-  SEARCH_FIELDS.flatMap((f) => [f.key, ...(f.aliases ?? [])]),
-);
+const FIELD_AND_VALUE_RE = /^([^:"]*?)(:|!=)(.*)$/s;
 
-const BOOLEAN_SET = new Set(["and", "or"]);
-
-function isFieldName(text: string): boolean {
-  return FIELD_KEYS.has(text.toLowerCase());
-}
-
-function isBooleanToken(text: string): boolean {
-  return BOOLEAN_SET.has(text.toLowerCase());
-}
-
-function valueIsComplete(
+function isKnownValue(
   field: string,
   value: string,
-  vocab?: TokenVocabulary,
+  vocab: TokenVocabulary | undefined,
 ): boolean {
   if (!value || !vocab) return false;
-  const known = valuesForField(field, vocab);
   const lower = value.toLowerCase();
-  return known.some(
-    (v) => v.value.toLowerCase() === lower || v.label?.toLowerCase() === lower,
+  return valuesForField(field, vocab).some(
+    (known) =>
+      known.value.toLowerCase() === lower ||
+      known.label?.toLowerCase() === lower,
   );
 }
 
-/** Quote-aware token boundaries at cursor (space-delimited). */
-function tokenBoundsAt(
-  input: string,
-  cursor: number,
-): { start: number; end: number } {
-  let start = cursor;
-  let end = cursor;
-  let inQuotes = false;
-
-  while (start > 0) {
-    const ch = input[start - 1]!;
-    if (ch === '"' && (start === 1 || input[start - 2] !== "\\")) {
-      inQuotes = !inQuotes;
-      start -= 1;
-      continue;
-    }
-    if (!inQuotes && ch === " ") break;
-    start -= 1;
-  }
-
-  inQuotes = false;
-  while (end < input.length) {
-    const ch = input[end]!;
-    if (ch === '"' && (end === 0 || input[end - 1] !== "\\")) {
-      inQuotes = !inQuotes;
-      end += 1;
-      continue;
-    }
-    if (!inQuotes && ch === " ") break;
-    end += 1;
-  }
-
-  return { start, end };
-}
-
-function splitOperator(token: string): {
-  field: string;
-  operator: ClauseOperator;
-  valuePart: string;
-} | null {
-  const ne = token.indexOf("!=");
-  const colon = token.indexOf(":");
-
-  if (ne >= 0 && (colon < 0 || ne < colon)) {
-    return {
-      field: token.slice(0, ne),
-      operator: "!=",
-      valuePart: token.slice(ne + 2),
-    };
-  }
-  if (colon >= 0) {
-    return {
-      field: token.slice(0, colon),
-      operator: ":",
-      valuePart: token.slice(colon + 1),
-    };
-  }
-  return null;
-}
-
-function unquoteValue(raw: string): { value: string; inQuotes: boolean } {
-  if (raw.startsWith('"') && !raw.endsWith('"')) {
-    return { value: raw.slice(1), inQuotes: true };
-  }
-  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
-    return { value: raw.slice(1, -1), inQuotes: false };
-  }
-  return { value: raw, inQuotes: false };
-}
-
-type Segment =
-  | { kind: "clause"; clause: ParsedClause }
-  | { kind: "boolean"; op: "AND" | "OR"; start: number; end: number }
-  | { kind: "bare"; text: string; start: number; end: number };
-
-/** Lex completed space-delimited segments before `end` (exclusive). */
-export function lexSegments(input: string, end = input.length): Segment[] {
-  const segments: Segment[] = [];
-  let i = 0;
-
-  while (i < end) {
-    while (i < end && input[i] === " ") i += 1;
-    if (i >= end) break;
-
-    const bounds = tokenBoundsAt(input, i + 1);
-    const start = bounds.start;
-    const tokEnd = Math.min(bounds.end, end);
-    const token = input.slice(start, tokEnd);
-    i = tokEnd;
-
-    if (!token) continue;
-
-    const upper = token.toUpperCase();
-    if (isBooleanToken(token)) {
-      segments.push({
-        kind: "boolean",
-        op: upper as "AND" | "OR",
-        start,
-        end: tokEnd,
-      });
-      continue;
-    }
-
-    const split = splitOperator(token);
-    if (split && split.field) {
-      const { value } = unquoteValue(split.valuePart);
-      segments.push({
-        kind: "clause",
-        clause: {
-          field: split.field.toLowerCase(),
-          operator: split.operator,
-          value,
-          start,
-          end: tokEnd,
-        },
-      });
-      continue;
-    }
-
-    segments.push({ kind: "bare", text: token, start, end: tokEnd });
-  }
-
-  return segments;
-}
-
-function cursorAfterWhitespace(input: string, cursor: number): boolean {
-  return cursor > 0 && input[cursor - 1] === " ";
-}
-
-/**
- * Determine autocomplete phase and partial text at `cursor`.
- * Phases: start → field → operator → value → boolean → field …
- */
-export function getQueryParseState(
-  input: string,
-  cursor: number,
-  vocab?: TokenVocabulary,
-): QueryParseState {
-  const completedClauses: ParsedClause[] = [];
-  const before = input.slice(0, cursor);
-  const segments = lexSegments(before, before.length);
-
-  for (const seg of segments) {
-    if (seg.kind === "clause") completedClauses.push(seg.clause);
-  }
-
-  const betweenTokens = cursorAfterWhitespace(input, cursor);
-  const { start, end } = tokenBoundsAt(input, cursor);
-  const token = input.slice(start, end);
-  const emptyToken = start === end || token.length === 0;
-
-  if (betweenTokens || (emptyToken && before.trimEnd().length > 0)) {
-    const trimmed = before.trimEnd();
-    const prevSegments = lexSegments(trimmed, trimmed.length);
-    const last = prevSegments[prevSegments.length - 1];
-
-    if (!last) {
-      return {
-        tokenStart: cursor,
-        tokenEnd: cursor,
-        phase: "start",
-        field: null,
-        operator: null,
-        partial: "",
-        inQuotes: false,
-        completedClauses,
-      };
-    }
-
-    if (last.kind === "boolean") {
-      return {
-        tokenStart: cursor,
-        tokenEnd: cursor,
-        phase: "after_boolean",
-        field: null,
-        operator: null,
-        partial: "",
-        inQuotes: false,
-        completedClauses,
-      };
-    }
-
-    if (last.kind === "clause") {
-      return {
-        tokenStart: cursor,
-        tokenEnd: cursor,
-        phase: "after_value",
-        field: null,
-        operator: null,
-        partial: "",
-        inQuotes: false,
-        completedClauses,
-      };
-    }
-
-    if (last.kind === "bare" && isFieldName(last.text)) {
-      // The operator suggestion inserts `field:`, so it replaces the field and the space.
-      return {
-        tokenStart: last.start,
-        tokenEnd: cursor,
-        phase: "after_field",
-        field: last.text.toLowerCase(),
-        operator: null,
-        partial: "",
-        inQuotes: false,
-        completedClauses,
-      };
-    }
-
-    if (last.kind === "bare") {
-      return {
-        tokenStart: cursor,
-        tokenEnd: cursor,
-        phase: "after_value",
-        field: null,
-        operator: null,
-        partial: "",
-        inQuotes: false,
-        completedClauses,
-      };
-    }
-  }
-
-  if (!token) {
-    return {
-      tokenStart: start,
-      tokenEnd: end,
-      phase: segments.length === 0 ? "start" : "after_value",
-      field: null,
-      operator: null,
-      partial: "",
-      inQuotes: false,
-      completedClauses,
-    };
-  }
-
-  const split = splitOperator(token);
-  if (split) {
-    const { value, inQuotes } = unquoteValue(split.valuePart);
-    const atTokenEnd = cursor === end;
-    const valueComplete =
-      atTokenEnd &&
-      value.length > 0 &&
-      !inQuotes &&
-      valueIsComplete(split.field, value, vocab);
-    return {
-      tokenStart: start,
-      tokenEnd: end,
-      phase: valueComplete ? "after_value" : "after_operator",
-      field: split.field.toLowerCase(),
-      operator: split.operator,
-      partial: value,
-      inQuotes,
-      completedClauses,
-    };
-  }
-
-  if (isBooleanToken(token)) {
-    return {
-      tokenStart: start,
-      tokenEnd: end,
-      phase: "after_value",
-      field: null,
-      operator: null,
-      partial: token,
-      inQuotes: false,
-      completedClauses,
-    };
-  }
-
-  if (isFieldName(token) && cursor === end) {
-    return {
-      tokenStart: start,
-      tokenEnd: end,
-      phase: "after_field",
-      field: token.toLowerCase(),
-      operator: null,
-      partial: token,
-      inQuotes: false,
-      completedClauses,
-    };
-  }
-
-  const prevSeg = segments.length > 0 ? segments[segments.length - 1] : null;
-  const phase: TokenPhase =
-    prevSeg?.kind === "boolean" ? "after_boolean" : "start";
-
-  return {
-    tokenStart: start,
-    tokenEnd: end,
-    phase,
+/** The cursor between tokens: what may follow the last one. */
+function stateAfter(last: Token | undefined, cursor: number): QueryParseState {
+  const state: QueryParseState = {
+    tokenStart: cursor,
+    tokenEnd: cursor,
+    phase: "after_value",
     field: null,
     operator: null,
-    partial: token,
-    inQuotes: false,
-    completedClauses,
+    partial: "",
+  };
+  if (!last) return { ...state, phase: "start" };
+  if (isJoiner(last.text)) return { ...state, phase: "after_boolean" };
+  if (searchField(last.text)) {
+    // The operator suggestion inserts `field:`, so it replaces the field and the space.
+    return {
+      ...state,
+      tokenStart: last.start,
+      phase: "after_field",
+      field: last.text.toLowerCase(),
+    };
+  }
+  return state;
+}
+
+/** Where the cursor is in the search, and what is typed there so far. */
+export function getQueryParseState(
+  input: string,
+  position: number,
+  vocab?: TokenVocabulary,
+): QueryParseState {
+  const cursor = Math.min(position, input.length);
+  const tokens = tokenize(input);
+  // The token the cursor is in or right after; at the very start, the one it is before.
+  const token = tokens.find(
+    ({ start, end }) => (start < cursor || cursor === 0) && cursor <= end,
+  );
+  const previous = tokens.findLast(({ end }) => end < cursor);
+  if (!token || (cursor === 0 && token.start > 0)) {
+    return stateAfter(previous, cursor);
+  }
+
+  const state = {
+    tokenStart: token.start,
+    tokenEnd: token.end,
+    field: null,
+    operator: null,
+    partial: token.text,
+  };
+  const [, name, operator, raw = ""] =
+    FIELD_AND_VALUE_RE.exec(token.text) ?? [];
+  if (name && operator) {
+    const value = raw.replace(/^"|"$/g, "");
+    const open = raw.startsWith('"') && !/^".*"$/s.test(raw);
+    const complete =
+      cursor === token.end && !open && isKnownValue(name, value, vocab);
+    return {
+      ...state,
+      phase: complete ? "after_value" : "after_operator",
+      field: name.toLowerCase(),
+      operator: operator as ClauseOperator,
+      partial: value,
+    };
+  }
+  if (/^(?:and|or)$/i.test(token.text))
+    return { ...state, phase: "after_value" };
+  if (searchField(token.text) && cursor === token.end) {
+    return {
+      ...state,
+      phase: "after_field",
+      field: token.text.toLowerCase(),
+    };
+  }
+  return {
+    ...state,
+    phase: previous && isJoiner(previous.text) ? "after_boolean" : "start",
   };
 }

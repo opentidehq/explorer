@@ -3,7 +3,7 @@ import {
   valuesForField,
   type TokenVocabulary,
 } from "@/lib/search/token-catalog";
-import { supportsNegation } from "@/lib/search/filters";
+import { searchField, writeValue } from "@/lib/search/tokens";
 import {
   BOOLEAN_OPERATORS,
   SEARCH_OPERATORS,
@@ -58,7 +58,8 @@ function operatorSuggestions(
 ): TokenSuggestion[] {
   const suggestions: TokenSuggestion[] = [];
   for (const { op, label, description } of SEARCH_OPERATORS) {
-    if (op === "!=" && !(field && supportsNegation(field))) continue;
+    // Reach is a setting, not a property of an object: there is nothing to exclude.
+    if (op === "!=" && (!field || searchField(field) === "reach")) continue;
     const score = scoreMatch(label, partial);
     if (score === 0 && partial) continue;
     suggestions.push({
@@ -100,12 +101,10 @@ function valueSuggestions(
     const display = label ?? value;
     const score = scoreMatch(display, partial) || scoreMatch(value, partial);
     if (score === 0 && partial) continue;
-    const needsQuotes = /\s/.test(value);
-    const insert = needsQuotes ? `"${value}"` : value;
     suggestions.push({
       kind: "value",
       label: display,
-      insert,
+      insert: writeValue(value),
       description,
       score,
     });
@@ -186,17 +185,11 @@ export function applySuggestion(
   suggestion: TokenSuggestion,
 ): { next: string; cursor: number } {
   const before = input.slice(0, context.tokenStart);
-  const after = input.slice(context.tokenEnd);
+  let after = input.slice(context.tokenEnd);
 
   let insert = suggestion.insert;
 
   switch (suggestion.kind) {
-    case "field":
-      // Selecting a field from start/boolean positions — leave cursor ready for operator.
-      if (context.phase === "start" || context.phase === "after_boolean") {
-        insert = suggestion.insert;
-      }
-      break;
     case "operator":
       insert = `${context.field ?? ""}${suggestion.insert}`;
       break;
@@ -204,9 +197,6 @@ export function applySuggestion(
       if (context.field && context.operator) {
         insert = `${context.field}${context.operator}${suggestion.insert}`;
       }
-      break;
-    case "boolean":
-      insert = suggestion.insert;
       break;
   }
 
@@ -224,6 +214,7 @@ export function applySuggestion(
 
   const gapBefore = needsSpaceBefore ? " " : "";
   const gapAfter = needsSpaceAfter ? " " : "";
+  if (gapAfter) after = after.trimStart();
 
   const next = `${before}${gapBefore}${insert}${gapAfter}${after}`;
   const cursorPos = (before + gapBefore + insert + gapAfter).length;
