@@ -615,13 +615,14 @@
     display: none;
   }
 }
-/* Too low or too narrow for a table that scrolls under the path: the view scrolls as one. */
+/* Too narrow for a table that scrolls under the path: the view scrolls as one. Not for the
+   lists of objects, which draw only the rows in sight and need a height for it. */
 @container view (max-width: 640px) {
-  .cvg.fill {
+  .cvg.fill:has(.cvg-top) {
     height: auto;
     min-height: 100%;
   }
-  .cvg.fill .scroll:not(.cvg-cross) {
+  .cvg-rows.scroll {
     flex: none;
     overflow: visible;
   }
@@ -632,7 +633,7 @@
     position: static;
   }
   .cvg-checks {
-    max-height: none;
+    max-height: 38%;
   }
   .cvg-rows {
     --cols: minmax(90px, 1.2fr) 52px minmax(80px, 1fr) 50px;

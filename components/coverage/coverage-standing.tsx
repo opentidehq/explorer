@@ -188,7 +188,7 @@ export function CoverageStanding({
         </label>
         <p className="cvg-note">
           {by === "platform" || across === "platform"
-            ? "What each platform's own rules detect."
+            ? "What each platform's own rules detect. A threat with a rule elsewhere counts as objective only."
             : [by, across].every(
                   (one) => !one || one === "stage" || one === "criticality",
                 )
