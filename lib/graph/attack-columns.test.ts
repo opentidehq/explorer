@@ -1,3 +1,4 @@
+import type { AttackShow } from "@/lib/explorer/route";
 import { describe, expect, it } from "vitest";
 import {
   coverageLevel,
@@ -9,7 +10,6 @@ import {
   subTechniqueName,
   tacticColumns,
   techniqueRows,
-  type CoverageShow,
 } from "@/lib/graph/attack-columns";
 import type {
   AttackMatrixModel,
@@ -71,7 +71,7 @@ const MODEL: AttackMatrixModel = {
   techniqueById: new Map(TECHNIQUES.map((t) => [t.techniqueId, t])),
 };
 
-const shape = (show: CoverageShow, text = "") =>
+const shape = (show: AttackShow, text = "") =>
   tacticColumns(MODEL, { show, text }).map((column) => [
     column.tactic,
     column.families.map(({ head, subs }) =>

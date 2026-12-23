@@ -7,7 +7,11 @@ import {
   type AttackTechniqueMapping,
 } from "@/lib/graph/attack-mapping";
 import { OBJECT_TYPES, type ObjectType } from "@/lib/opentide/types";
-import type { Matrix } from "@/lib/explorer/route";
+import {
+  ATTACK_SHOWS,
+  type AttackShow,
+  type Matrix,
+} from "@/lib/explorer/route";
 import { foldText } from "@/lib/search/text";
 
 /**
@@ -32,21 +36,41 @@ export function coverageLevel({
     : "described";
 }
 
-/** Which techniques are shown. */
-export const COVERAGE_SHOWS = ["used", "gaps", "detected", "all"] as const;
-export type CoverageShow = (typeof COVERAGE_SHOWS)[number];
-
-function shows(show: CoverageShow, technique: AttackTechniqueMapping): boolean {
+/**
+ * Whether a technique is among those asked for. `theirs`: the techniques of the actors picked,
+ * which every choice but `all` keeps to.
+ */
+export function shows(
+  show: AttackShow,
+  { techniqueId, objects, detections }: AttackTechniqueMapping,
+  theirs: ReadonlySet<string> | null = null,
+): boolean {
+  if (show === "all") return true;
+  if (theirs && !theirs.has(techniqueId)) return false;
   switch (show) {
     case "used":
-      return technique.objects.length > 0;
+      return objects.length > 0;
     case "gaps":
-      return technique.objects.length > 0 && !technique.detections;
+      return objects.length > 0 && !detections;
     case "detected":
-      return technique.detections > 0;
-    case "all":
-      return true;
+      return detections > 0;
+    case "rules":
+      return objects.some(({ role }) => role === "rule");
   }
+}
+
+/** How many techniques each choice shows. */
+export function showCounts(
+  techniques: Iterable<AttackTechniqueMapping>,
+  theirs: ReadonlySet<string> | null = null,
+): Record<AttackShow, number> {
+  const counts = { used: 0, gaps: 0, detected: 0, rules: 0, all: 0 };
+  for (const technique of techniques) {
+    for (const show of ATTACK_SHOWS) {
+      if (shows(show, technique, theirs)) counts[show] += 1;
+    }
+  }
+  return counts;
 }
 
 export function countOf(objects: readonly AttackObject[], role: ObjectType) {
@@ -103,7 +127,7 @@ export interface TacticStanding {
 export interface TacticColumn {
   tactic: string;
   label: string;
-  /** The whole tactic, whatever is shown of it. */
+  /** The whole tactic, whatever is shown of it; of the picked actors' techniques, if any. */
   standing: TacticStanding;
   families: TechniqueFamily[];
 }
@@ -140,10 +164,17 @@ export function techniqueMatcher(
 const byName = (a: AttackTechniqueMapping, b: AttackTechniqueMapping) =>
   a.name.localeCompare(b.name);
 
+interface Shown {
+  show: AttackShow;
+  text: string;
+  /** The techniques of the actors picked. */
+  theirs?: ReadonlySet<string> | null;
+}
+
 /** Columns with something to show, in the matrix's own order. */
 export function tacticColumns(
   model: AttackMatrixModel,
-  { show, text }: { show: CoverageShow; text: string },
+  { show, text, theirs = null }: Shown,
 ): TacticColumn[] {
   const byTactic = new Map<string, AttackTechniqueMapping[]>();
   for (const technique of model.techniques) {
@@ -175,9 +206,9 @@ export function tacticColumns(
     for (const [id, head] of heads) {
       const whole = !searching || matches(head);
       const subs = (subsOf.get(id) ?? []).filter(
-        (sub) => shows(show, sub) && (whole || matches(sub)),
+        (sub) => shows(show, sub, theirs) && (whole || matches(sub)),
       );
-      if (!subs.length && !(whole && shows(show, head))) continue;
+      if (!subs.length && !(whole && shows(show, head, theirs))) continue;
       families.push({ head, subs, found: searching && !matches(head) });
     }
     if (!families.length) return [];
@@ -187,7 +218,11 @@ export function tacticColumns(
     return {
       tactic,
       label: formatTacticLabel(tactic),
-      standing: standingOf(techniques),
+      standing: standingOf(
+        theirs
+          ? techniques.filter(({ techniqueId }) => theirs.has(techniqueId))
+          : techniques,
+      ),
       families,
     };
   });
@@ -203,11 +238,7 @@ export interface TechniqueRow {
 /** Each technique of the matrix once, whatever number of tactics it is in. */
 export function techniqueRows(
   model: AttackMatrixModel,
-  {
-    show,
-    text,
-    tactic,
-  }: { show: CoverageShow; text: string; tactic: string | null },
+  { show, text, tactic, theirs = null }: Shown & { tactic: string | null },
 ): TechniqueRow[] {
   const matches = techniqueMatcher(text);
   const rows = new Map<string, TechniqueRow>();
@@ -218,7 +249,7 @@ export function techniqueRows(
       row.tactics.push(technique.tactic);
       continue;
     }
-    if (!shows(show, technique) || !matches(technique)) continue;
+    if (!shows(show, technique, theirs) || !matches(technique)) continue;
     const counts = { threat: 0, objective: 0, signal: 0, rule: 0 };
     for (const { role } of objects) counts[role] += 1;
     rows.set(techniqueId, {

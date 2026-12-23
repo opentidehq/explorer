@@ -12,7 +12,7 @@ import {
 import { DetectionMark } from "@/components/detection-mark";
 import { CloseIcon, LinkIcon } from "@/components/shell/icons";
 import { detectionOf } from "@/lib/explorer/detection";
-import { hrefFor } from "@/lib/explorer/route";
+import { hrefFor, type Open } from "@/lib/explorer/route";
 
 /** The top of a pane: what is open, a link to it, and the way out. */
 export function PaneHead({
@@ -123,9 +123,11 @@ export function ObjectRows({
 }
 
 /** What is open beside the view, as a stable value: re-renders only when that changes. */
-export function useOpenKey(kind: "technique" | "source"): string | null {
+export function useOpenKey(
+  kind: Exclude<Open["kind"], "object">,
+): string | null {
   return useExplorer(({ route: { open } }) => {
     if (open?.kind !== kind) return null;
-    return open.kind === "source" ? open.key : open.id;
+    return "key" in open ? open.key : open.id;
   });
 }

@@ -1,6 +1,7 @@
 /* The log sources, and one of them in the pane. */
 .tel-table {
-  --cols: minmax(240px, 1fr) minmax(130px, 220px) 104px 66px 58px 62px 80px;
+  --cols: minmax(200px, 1fr) minmax(120px, 190px) 96px 64px 50px 58px 78px 82px
+    62px 74px;
 }
 .td-name:has(.tel-what) {
   gap: 12px;
@@ -36,6 +37,7 @@
   font-weight: 560;
 }
 .tlp {
+  flex: none;
   display: inline-block;
   padding: 1px 7px;
   border-radius: var(--s);
@@ -77,20 +79,20 @@
   vertical-align: top;
   overflow-wrap: anywhere;
 }
-@container view (max-width: 860px) {
+@container view (max-width: 1000px) {
   .tel-table {
-    --cols: minmax(0, 1fr) 120px 96px 48px 56px 74px;
+    --cols: minmax(0, 1fr) 120px 92px 46px 58px 74px;
   }
-  .tel-table .td-columns,
+  .tel-table :is(.td-columns, .td-signals, .td-objectives, .td-techniques),
   .tel-what {
     display: none;
   }
 }
 @container view (max-width: 700px) {
   .tel-table {
-    --cols: minmax(0, 1fr) 150px 92px 44px;
+    --cols: minmax(0, 1fr) 92px 44px 56px 70px;
   }
-  .tel-table :is(.td-signals, .td-objectives) {
+  .tel-table .td-system {
     display: none;
   }
 }
@@ -98,7 +100,35 @@
   .tel-table {
     --cols: minmax(0, 1fr) 92px 44px;
   }
-  .tel-table .td-system {
+  .tel-table :is(.td-threats, .td-blind) {
+    display: none;
+  }
+}
+
+/* What signals and threats need ---------------------------------------------------------------- */
+.vis-signals {
+  --cols: minmax(200px, 1fr) 100px minmax(0, 1.2fr) 48px;
+}
+.vis-named {
+  --cols: minmax(200px, 1fr) 100px minmax(0, 0.8fr) minmax(0, 1fr) 48px;
+}
+.vis-threats {
+  --cols: minmax(200px, 1fr) 100px 60px minmax(180px, 0.8fr);
+}
+.seg [aria-pressed="true"] .cvg-square {
+  --ink: #fff;
+}
+@container view (max-width: 640px) {
+  .vis-signals {
+    --cols: minmax(0, 1fr) 100px;
+  }
+  .vis-signals :is(.td-needs, .td-rules, .td-logs) {
+    display: none;
+  }
+  .vis-threats {
+    --cols: minmax(0, 1fr) 116px;
+  }
+  .vis-threats :is(.td-criticality, .td-signals) {
     display: none;
   }
 }

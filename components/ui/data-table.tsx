@@ -214,7 +214,6 @@ export function DataTable<Row>({
               };
               return heading ? (
                 <div key={rowKey(item)} {...props} className="wv-group">
-                  {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the
                       control in the cell takes it */}
                   <div role="cell" aria-colspan={columns.length}>
                     {heading}

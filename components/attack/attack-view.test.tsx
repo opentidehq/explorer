@@ -7,6 +7,7 @@ import {
   useExplorer,
 } from "@/components/shell/explorer-state";
 import { buildCatalog } from "@/lib/explorer/catalog";
+import { makeCoverageLibrary } from "@/lib/explorer/coverage-fixtures";
 import { hrefFor } from "@/lib/explorer/route";
 import {
   makeGraphFixtureBundle,
@@ -254,6 +255,51 @@ describe("the technique pane", () => {
     await act(async () => show("/attack/?technique=T0000"));
     expect(screen.getByRole("complementary").textContent).toContain(
       "no such technique",
+    );
+  });
+});
+
+function coverage(at: string) {
+  window.history.replaceState(null, "", at);
+  render(
+    <ExplorerProvider catalog={makeCoverageLibrary()}>
+      <Window />
+    </ExplorerProvider>,
+  );
+}
+const cell = (name: RegExp) => screen.getAllByRole("link", { name })[0]!;
+
+describe("what the matrix is held against", () => {
+  it("counts the rules of one platform alone, by address", () => {
+    coverage("/attack/");
+    expect(cell(/^Autostart/).getAttribute("aria-label")).toContain(
+      "a rule looks for it",
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Rules on" }), {
+      target: { value: "sentinel" },
+    });
+    expect(address()).toBe("/attack/?platform=sentinel");
+    expect(cell(/^Autostart/).getAttribute("aria-label")).not.toContain(
+      "a rule looks for it",
+    );
+  });
+
+  it("holds an actor's techniques against what is detected", () => {
+    coverage("/attack/?actor=APT29");
+    expect(screen.getByRole("button", { name: "2 techniques" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /1 with a rule/ })).toBeTruthy();
+    // Phishing is Delta's, which names no actor.
+    expect(screen.queryByRole("link", { name: /^Phishing/ })).toBeNull();
+  });
+
+  it("colours by a count, and keeps that in the address", () => {
+    coverage("/attack/");
+    fireEvent.change(screen.getByRole("combobox", { name: "Colour by" }), {
+      target: { value: "threats" },
+    });
+    expect(address()).toBe("/attack/?colour=threats");
+    expect(cell(/^Autostart/).parentElement!.textContent).toBe(
+      "AutostartT15472",
     );
   });
 });

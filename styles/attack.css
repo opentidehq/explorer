@@ -166,6 +166,65 @@
   color: var(--mut);
 }
 
+.cov-second {
+  gap: 6px 10px;
+}
+.cov-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--mut);
+  white-space: nowrap;
+}
+.cov-choice select {
+  color: var(--ink);
+}
+.cov-picked {
+  max-width: 220px;
+  border-color: var(--ink);
+}
+.cov-actors {
+  width: 360px;
+}
+.cov-actors > .menu-head,
+.cov-strip {
+  display: flex;
+  align-items: center;
+}
+.cov-actors > .cov-actor-head {
+  justify-content: space-between;
+}
+.cov-strip {
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 5px var(--gut);
+  border-top: 1px solid var(--line);
+  background: var(--wash);
+}
+.cov-strip .chip {
+  max-width: 220px;
+  background: var(--bg);
+}
+.cov-strip .x {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+.cov-says {
+  font-weight: 620;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.cov-says[aria-pressed="true"] {
+  text-decoration-thickness: 2px;
+}
+.cov-basis {
+  font-size: 13px;
+}
+
 /* The matrix ------------------------------------------------------------------------------- */
 .cov-matrix {
   --column: 100px;
@@ -354,6 +413,48 @@
   border-radius: 2px;
   border: 1px solid rgb(0 20 137 / 0.55);
 }
+/* By a count: the background is the step's own. */
+.cov-cell[data-count="dark"] {
+  color: #fff;
+}
+.cov-cell[data-count="none"] {
+  border-color: var(--line);
+}
+.cov-times {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.cov-times + .cov-toggle {
+  margin-left: 0;
+}
+.cov-cell[data-count="dark"] .cov-key {
+  border-color: #fff;
+}
+/* Not a technique of the actors that are picked. */
+.cov-cell[data-dim]:not(:hover, [data-open], :focus-within) {
+  opacity: 0.32;
+}
+/* A technique of the object that is open: a corner, and a line around it. */
+.cov-cell[data-mark] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.cov-cell[data-mark]::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  border: 6px solid var(--ink);
+  border-left-color: transparent;
+  border-bottom-color: transparent;
+  border-top-right-radius: var(--s);
+}
+.cov-key[data-mark] {
+  border: 2px solid var(--ink);
+}
+.cov-cell[data-level="gap"][data-weight="3"] .cov-key[data-mark] {
+  border-color: var(--sun);
+}
 .cov-unused {
   flex: none;
   width: 15px;
@@ -407,6 +508,17 @@
   }
 }
 @container view (max-width: 560px) {
+  .cov-choice:has(> span) {
+    flex: 1 1 100px;
+    min-width: 0;
+  }
+  .cov-choice:has(> span) > span {
+    display: none;
+  }
+  .cov-choice > span + .wv-select {
+    width: 100%;
+    min-width: 0;
+  }
   .cov-list {
     --cols: minmax(0, 1fr) 62px 48px;
   }

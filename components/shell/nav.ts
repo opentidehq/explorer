@@ -1,4 +1,5 @@
 import type { Catalog } from "@/lib/explorer/catalog";
+import { hasVisibility } from "@/lib/explorer/coverage-data";
 import {
   viewNamed,
   VIEWS,
@@ -17,12 +18,12 @@ const LABELS: Record<ViewName, string> = {
   checks: "Checks",
 };
 
-/** The views this corpus has: no Visibility without its export. */
+/** The views this corpus has: no Visibility when nothing says a word about logs. */
 export function navItems(
   catalog: Catalog,
 ): Array<{ page: ViewName; label: string; view: View }> {
   return VIEWS.filter(
-    (page) => page !== "visibility" || catalog.visibility,
+    (page) => page !== "visibility" || hasVisibility(catalog),
   ).map((page) => ({ page, label: LABELS[page], view: viewNamed(page) }));
 }
 
