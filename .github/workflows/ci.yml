@@ -13,59 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  schema-codegen:
-    name: Schema codegen (specifications TOML)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      HAS_GITHUB_APP: ${{ secrets.GH_APP_ID && secrets.GH_APP_KEY && 'true' || 'false' }}
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Generate GitHub App token
-        id: generate_token
-        if: ${{ env.HAS_GITHUB_APP == 'true' }}
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.GH_APP_ID }}
-          private-key: ${{ secrets.GH_APP_KEY }}
-          owner: opentidehq
-          repositories: specifications,library
-
-      - name: Checkout specifications
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: opentidehq/specifications
-          path: specifications
-          ref: main
-          # Empty App token overrides checkout's default and fails the step.
-          # Fall back to GITHUB_TOKEN so public clones work without App secrets.
-          token: ${{ steps.generate_token.outputs.token || github.token }}
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-          cache: "pnpm"
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Regenerate schema artifacts
-        run: pnpm codegen:specs
-        env:
-          SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
-
-      - name: Verify generated outputs are committed
-        run: pnpm codegen:check
-        env:
-          SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
-
   check:
     name: Validate (typecheck, lint, test, build)
-    needs: schema-codegen
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -119,8 +68,14 @@ jobs:
           OPENTIDE_USE_FIXTURE: "1"
           OPENTIDE_SKIP_CODEGEN: "1"
 
-      - name: Check (typecheck, lint, format, test, codegen)
-        run: pnpm codegen:specs && pnpm check
+      # Against the specifications of today, which is what a build ships. A merge there never fails a
+      # pull request here for the committed copy alone: a release does (publish.yml runs `pnpm check`).
+      - name: Check (typecheck, lint, format, test)
+        run: |
+          pnpm codegen:specs
+          git diff --exit-code -- lib/opentide/generated ||
+            echo "::warning title=The specifications moved::Commit what pnpm codegen:specs writes, before the next release."
+          pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test
         env:
           OPENTIDE_REPO_ROOT: ${{ github.workspace }}/library
           SPECIFICATIONS_REPO_ROOT: ${{ github.workspace }}/specifications
