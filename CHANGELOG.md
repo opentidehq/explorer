@@ -4,6 +4,12 @@ Notable changes to the opentide explorer, newest first. The format follows [Keep
 
 Each version's first paragraph is its summary: the GitHub Release and [opentide.org/releases](https://opentide.org/releases/explorer/) show it above the change lists. How to write a version: [`.agents/skills/release-notes/SKILL.md`](.agents/skills/release-notes/SKILL.md). Versions before 0.5.0 were tagged after the fact, on the commit each one shipped as; they were not published to npm.
 
+## [Unreleased]
+
+### Changed
+
+- **Code is checked by the opentide 1.5.0 language server.** Sigma and SentinelOne S1QL examples get colours and hovers, and HarfangLab Sigma and SentinelOne rules get opentide 1.5.0's checks.
+
 ## [1.0.0] - 2026-12-23
 
 A new explorer: attack paths, ATT&CK, coverage and visibility in one app, with code checked by the opentide language server.
