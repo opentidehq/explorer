@@ -16,7 +16,7 @@ opentide/
 └── explorer/    ← you are here
 ```
 
-`pnpm dev` and `pnpm build` read the siblings `../library` and `../specifications`; `OPENTIDE_REPO_ROOT` and `SPECIFICATIONS_REPO_ROOT` name others.
+`pnpm build` and the two commands before `pnpm dev` below read the siblings `../library` and `../specifications`; `OPENTIDE_REPO_ROOT` and `SPECIFICATIONS_REPO_ROOT` name others.
 
 ## Development
 
@@ -24,6 +24,8 @@ opentide/
 
 ```bash
 pnpm install
+pnpm codegen:specs                       # the vocabulary, from ../specifications
+node scripts/generate-mock-bundle.mjs    # the objects, from ../library
 pnpm dev          # Turbopack dev server at http://localhost:3000
 pnpm check        # typecheck, oxlint, oxfmt, vitest, codegen drift
 pnpm test:watch   # vitest in watch mode (unit and component projects)
