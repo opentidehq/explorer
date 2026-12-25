@@ -1,10 +1,25 @@
-# opentide Explorer
+[![opentide explorer: See what you detect, and what you miss.](https://raw.githubusercontent.com/opentidehq/.github/main/assets/readme/explorer.svg)](https://opentidehq.github.io/library/)
+
+# opentide explorer
 
 An app for a detection library built with [opentide](https://opentide.org): its threats, objectives, signals and rules, how they chain, and what is detected. It is a static site, so it deploys to any host.
 
-## Run it on a corpus
+[Try it on the public library](https://opentidehq.github.io/library/) · [Changelog](https://github.com/opentidehq/explorer/blob/main/CHANGELOG.md) · [Contributing](https://github.com/opentidehq/explorer/blob/main/CONTRIBUTING.md)
 
-The explorer ships on npm as [`@opentide/explorer`](https://www.npmjs.com/package/@opentide/explorer). In a corpus repository, export the objects with the `opentide` CLI, then build and serve the explorer, with no checkout of this repository:
+[![npm](https://img.shields.io/npm/v/%40opentide%2Fexplorer?label=npm&style=flat-square&color=001489&labelColor=0a0a0b)](https://www.npmjs.com/package/@opentide/explorer)
+
+[![The graph: every threat of the public library, grouped by tactic, in red where nothing detects it and in yellow where a rule does](https://raw.githubusercontent.com/opentidehq/explorer/main/docs/images/graph.png)](https://opentidehq.github.io/library/graph/)
+
+|                                                                                                                                                       |                                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![The ATT&CK matrix, each technique coloured by what detects it](https://raw.githubusercontent.com/opentidehq/explorer/main/docs/images/attack.png)   | ![Coverage by kill chain step, from known threats to rules in production](https://raw.githubusercontent.com/opentidehq/explorer/main/docs/images/coverage.png) |
+| **ATT&CK:** each technique, coloured by what detects it                                                                                               | **Coverage:** from known threats to rules in production                                                                                                        |
+| ![A threat open beside the list, with the rules that look for it](https://raw.githubusercontent.com/opentidehq/explorer/main/docs/images/library.png) | ![Attack paths through a threat, and where each one is first caught](https://raw.githubusercontent.com/opentidehq/explorer/main/docs/images/paths.png)         |
+| **Library:** an object beside the list, with what detects it                                                                                          | **Paths:** where an attack is first caught                                                                                                                     |
+
+## Run it on your library
+
+In your detection repository, export the objects with the `opentide` CLI, then build and serve the explorer. It ships on npm, so there is nothing to clone:
 
 ```bash
 opentide generate explorer                                        # → .opentide/exports/
@@ -37,132 +52,7 @@ On GitHub Pages:
 
 A build runs in a copy of the app, in `.opentide-explorer/` beside the outermost `node_modules` (your project, or the npx cache; Next.js does not compile sources inside `node_modules`) or at the root of a git checkout. The copy is removed when the build ends, two builds can run at once, and a checkout's own `public/data`, `.next` and `out` are left alone.
 
-## Releases
-
-Versions follow [Semantic Versioning](https://semver.org/) and are listed in [CHANGELOG.md](CHANGELOG.md). To cut one:
-
-1. In a pull request, set the version (`npm version 1.1.0 --no-git-tag-version`) and write its CHANGELOG.md section (the first paragraph is the summary; how to write the rest: [`.agents/skills/release-notes/SKILL.md`](.agents/skills/release-notes/SKILL.md)); `node scripts/release.mjs check v1.1.0` confirms they agree.
-2. Merge it, then run the **Release** workflow on `main` (Actions → Release → Run workflow). Pushing a `v1.1.0` tag does the same.
-
-[`publish.yml`](.github/workflows/publish.yml) checks the release, packs the package and proves it installs and builds a site with technique names (`node scripts/check-package.mjs`, which CI also runs on every pull request), opens the GitHub Release from the changelog (creating the tag), then publishes that same tarball to npm with provenance. `npm pack` writes the vocabulary from a specifications checkout and vendors the language server, and fails without either. A run that made the release but could not publish can be run again.
-
-npm publishing uses [trusted publishing](https://docs.npmjs.com/trusted-publishers/): on npmjs.com, the package's Settings → Trusted publishing names GitHub Actions, `opentidehq/explorer`, `publish.yml`, with `npm publish` allowed. A new trusted publisher must publish within two days or it expires, so add it (or re-add it) just before running a release. The `NPM_TOKEN` secret is only a fallback.
-
-## Ecosystem
-
-```text
-specifications  →  schemas and object specs (source of truth)
-opentide        →  validate, generate, deploy (engine)
-library         →  published objects (content)
-explorer        →  interactive UI (this repository)
-website         →  static docs and marketing
-```
-
-## Monorepo layout
-
-Clone opentide repos as siblings:
-
-```text
-opentide/
-├── opentide/
-├── library/
-├── specifications/
-├── website/
-└── explorer/    ← you are here
-```
-
-`pnpm dev` and `pnpm build` read the siblings `../library` and `../specifications`; `OPENTIDE_REPO_ROOT` and `SPECIFICATIONS_REPO_ROOT` name others.
-
-## Development
-
-**Requirements:** Node ≥ 22.12, pnpm 9+
-
-```bash
-pnpm install
-pnpm dev          # Turbopack dev server at http://localhost:3000
-pnpm check        # typecheck, oxlint, oxfmt, vitest, codegen drift
-pnpm test:watch   # vitest in watch mode (unit and component projects)
-pnpm test:unit    # pure lib/scripts/bin tests in Node, shared workers
-pnpm test:components  # React components in happy-dom with Testing Library
-pnpm validate     # check + production build (run before committing)
-pnpm run doctor   # optional React health scan (advisory; may exit non-zero)
-pnpm build        # generates data from ../library, type-checks, static export
-```
-
-### Toolchain
-
-The checks run on Rust-native tools from the [oxc](https://oxc.rs) project:
-
-| Command          | Tool                                               | Config                                   |
-| ---------------- | -------------------------------------------------- | ---------------------------------------- |
-| `pnpm typecheck` | [tsrs](https://github.com/oxc-project/tsrs)        | `tsconfig.json`, `tsconfig.scripts.json` |
-| `pnpm lint`      | [oxlint](https://oxc.rs/docs/guide/usage/linter)   | `.oxlintrc.json`                         |
-| `pnpm fmt`       | [oxfmt](https://oxc.rs/docs/guide/usage/formatter) | `.oxfmtrc.json`                          |
-
-tsrs is a Rust port of the TypeScript 7 checker. It checks the app with `tsconfig.json`
-and the Node scripts in `bin/` and `scripts/` (JSDoc, `checkJs`) with `tsconfig.scripts.json`.
-`next build` skips its own type check (`typescript.ignoreBuildErrors`) because `pnpm build`
-runs tsrs first; the `typescript` package stays installed because Next.js requires it.
-`pnpm lint` fails on any warning and on unused `oxlint-disable` comments.
-
-Tests run on Vitest with two projects. `unit` runs `lib/`, `scripts/` and `bin/` tests in Node
-with shared workers (they are pure, and pass in shuffled order), which halves the run.
-`components` runs `components/**/*.test.tsx` in happy-dom with React Testing Library, the setup
-the Next.js guide describes (`node_modules/next/dist/docs/01-app/02-guides/testing/vitest.md`),
-with happy-dom in place of jsdom for speed. Async Server Components are not unit-testable there.
-
-### Agent skills (Vercel)
-
-Official Vercel Next.js agent skills are installed under [`.agents/skills/`](.agents/skills/) (tracked via [`skills-lock.json`](skills-lock.json)):
-
-| Skill                            | Source                                                                  | Use when                                              |
-| -------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| `vercel-react-best-practices`    | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) | React/Next.js performance, data fetching, bundle size |
-| `vercel-composition-patterns`    | vercel-labs/agent-skills                                                | Component architecture, compound components           |
-| `vercel-react-view-transitions`  | vercel-labs/agent-skills                                                | View Transition API with Next.js                      |
-| `next-dev-loop`                  | [vercel/next.js](https://github.com/vercel/next.js)                     | Verify runtime behavior during `next dev`             |
-| `next-cache-components-adoption` | vercel/next.js                                                          | Enabling Cache Components                             |
-
-Refresh skills: `npx skills update -p -y`
-
-### MCP for agents (Next.js DevTools)
-
-Next.js 16 exposes a built-in MCP endpoint at `/_next/mcp` when `pnpm dev` is running. The [`next-devtools-mcp`](https://www.npmjs.com/package/next-devtools-mcp) bridge is configured in [`.mcp.json`](.mcp.json) and [`.cursor/mcp.json`](.cursor/mcp.json):
-
-```json
-{
-  "mcpServers": {
-    "next-devtools": {
-      "command": "npx",
-      "args": ["-y", "next-devtools-mcp@latest"]
-    }
-  }
-}
-```
-
-**Agent workflow:** start `pnpm dev`, then use MCP tools (`nextjs_index`, `nextjs_call`) to read build/runtime errors, routes, and logs before the user sees them. For UI verification, combine with the `next-dev-loop` skill and [agent-browser](https://github.com/vercel-labs/agent-browser).
-
-Version-accurate Next.js docs ship in `node_modules/next/dist/docs/` (Next.js 16+).
-
-Data is loaded from `public/data/*.json`. During local dev, `scripts/generate-mock-bundle.mjs` reads the sibling `library/objects/` corpus when present.
-
-### Design
-
-The look is [opentide.org](https://opentide.org)'s: Reflex Blue, yellow and white, flat, in one
-light theme. Red marks a threat that nothing detects and yellow one that something does,
-everywhere. Styles are plain CSS in `styles/`, one file per view on the tokens and shared parts of
-`base.css` and `shell.css`. Fonts are vendored in `lib/fonts/` (Geist, JetBrains Mono), so a build
-needs no network.
-
-### Build CLI
-
-The published command, from a checkout (run `pnpm codegen:specs` once first, for the vocabulary):
-
-```bash
-node bin/opentide-explorer.mjs build --exports-dir ../library/.opentide/exports
-```
-
-## Features
+## What it shows
 
 - **Library**: every object as a list or a map, grouped, sorted and filtered, with the open object
   beside it: its text, facts, ATT&CK techniques, links, queries and file.
@@ -199,53 +89,17 @@ node bin/opentide-explorer.mjs build --exports-dir ../library/.opentide/exports
   page (`/threats/[uuid]/`, `/objectives/…`, `/signals/…`, `/rules/…`) with a title and
   description for previews. Addresses of earlier versions (`?o=`, `?v=`) still open.
 
-## Data
+## The opentide project
 
-The client fetches two files from `data/`, both preloaded with the HTML, and a third when the corpus exported it:
+| Repository                                                         | What it is                                                                 |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| [opentide](https://github.com/opentidehq/opentide)                 | The CLI, the MCP server, the language server and the SDKs                  |
+| [specifications](https://github.com/opentidehq/specifications)     | What a threat, an objective, a rule and each platform's block mean         |
+| [library](https://github.com/opentidehq/library)                   | Threats, objectives and rules anyone can reuse                             |
+| [vscode-extension](https://github.com/opentidehq/vscode-extension) | The workbench for VS Code, Cursor and other editors                        |
+| [skills](https://github.com/opentidehq/skills)                     | What a coding agent should know before it writes a detection               |
+| [website](https://github.com/opentidehq/website)                   | [opentide.org](https://opentide.org): the docs, the blog and the changelog |
 
-| File                       | Contents                                                                                                                                                                                             |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `explorer.bundle.json`     | Every object once (`flatIndex`), summaries, chaining, deployments, and the corpus repository and commit                                                                                              |
-| `explorer.vocab.json`      | The vocabulary terms the client reads: every ATT&CK technique, the small vocabularies whole, and of the large catalogues (actors, groups, malware) only the terms the corpus names, each stored once |
-| `explorer.visibility.json` | From `opentide generate explorer --include-visibility`: the log sources, their columns and what uses each. Pages say whether the site has it (`data-visibility` on `<html>`), so none asks in vain   |
+## Licence
 
-`opentide-explorer build` writes them from the exports, and nothing else: `opentide generate
-explorer` writes the 0.1 bundle layout (each object twice, signals under `owner`), which the build
-turns into the 0.2 one (`scripts/lib/slim-bundle.mjs`). The client reads both. A corpus that stops
-exporting visibility stops publishing it. `pnpm dev` and `pnpm build` write them to `public/data/`
-from the library's YAML (`scripts/generate-mock-bundle.mjs`).
-
-The vocabulary comes from `vocab/vocab.json.br` (gitignored, about 320 KB): every term of the
-specifications' vocabularies, once. `pnpm codegen:specs` and `npm pack` write it from a
-specifications checkout, and refuse a partial one. Exports that hold an `explorer.vocab.json` or a
-`vocab.index.json` of their own use that instead. A build with no vocabulary at all fails.
-
-## Language server
-
-`scripts/fetch-lsp.mjs` vendors the opentide release's `opentide-wasm-web-v<version>.zip` into
-`public/lsp/` (gitignored): the wasm-bindgen glue, the module and its licences, checked against
-the sha256 pinned in the script (`LSP_PIN`, from the release's `SHA256SUMS`). `pnpm build`,
-`npm pack` and `opentide-explorer build` in a checkout run it; the npm package ships `public/lsp/`, so
-`npx @opentide/explorer build` works offline. `public/lsp-worker.js` loads it in a module worker
-when an object with code is opened; the explorer's own highlighter paints first and the server's
-answer replaces it. The Checks view runs every object through it in small batches (closing each
-document once its findings are in) and keeps the result in `localStorage` for the bundle's
-`generatedAt`; findings are shown by field, since the server reads the explorer's own YAML, not the
-corpus file.
-
-| Variable                | Effect                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `OPENTIDE_LSP_WASM_DIR` | Copy a local `opentide-wasm` web build from this folder instead of downloading |
-| `OPENTIDE_LSP_REQUIRED` | `1`: fail when it cannot be vendored (CI and publishing set it)                |
-
-Without it the explorer builds and works, with no hover, server colours or checks. To
-move to a newer engine, set `LSP_PIN` to the release's version and its sha256.
-
-## Related projects
-
-| Project                                                        | Description                                    |
-| -------------------------------------------------------------- | ---------------------------------------------- |
-| [opentide](https://github.com/opentidehq/opentide)             | The opentide engine: CLI, SDK and MCP server   |
-| [library](https://github.com/opentidehq/library)               | Public registry of published detection objects |
-| [specifications](https://github.com/opentidehq/specifications) | Normative schemas and metadata specs           |
-| [website](https://github.com/opentidehq/website)               | opentide documentation and public surfaces     |
+[Apache-2.0](https://github.com/opentidehq/explorer/blob/main/LICENSE).
