@@ -85,7 +85,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "happy-dom": "^21.0.4",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.84.0",
     "oxlint": "^1.96.0",
     "react-doctor": "^0.9.18",
     "smol-toml": "^1.9.1",
