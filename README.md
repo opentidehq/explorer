@@ -102,4 +102,4 @@ A build runs in a copy of the app, in `.opentide-explorer/` beside the outermost
 
 ## Licence
 
-[Apache-2.0](https://github.com/opentidehq/explorer/blob/main/LICENSE).
+[EUPL-1.2](https://github.com/opentidehq/explorer/blob/main/LICENSE). Versions up to 1.0.0 are under Apache-2.0. Third-party data and fonts keep their own licences: [`vocab/NOTICE`](https://github.com/opentidehq/explorer/blob/main/vocab/NOTICE) and [`lib/fonts`](https://github.com/opentidehq/explorer/tree/main/lib/fonts).

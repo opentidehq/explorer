@@ -9,6 +9,7 @@ Each version's first paragraph is its summary: the GitHub Release and [opentide.
 ### Changed
 
 - **Code is checked by the opentide 1.5.0 language server.** Sigma and SentinelOne S1QL examples get colours and hovers, and HarfangLab Sigma and SentinelOne rules get opentide 1.5.0's checks.
+- **The explorer is licensed under the EUPL-1.2**, like the rest of opentide. Versions up to 1.0.0 stay under Apache-2.0.
 
 ## [1.0.0] - 2026-12-23
 
